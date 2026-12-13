@@ -1,0 +1,1011 @@
+{
+  "inputs": {
+    "geometry": {
+      "span_b": 1.5,
+      "chord_c": 0.5,
+      "airfoil": "NACA 0020",
+      "wind_tunnel_ft": "5x7",
+      "x_ac": 0.125,
+      "ysr": 0.5,
+      "yst": 1.0,
+      "xs": 0.35,
+      "g_chord_fraction": 0.3,
+      "page_ref": "thesis p.10-11, p.23"
+    },
+    "sections": [
+      {
+        "name": "inner",
+        "y_start": 0.0,
+        "y_end": 0.5,
+        "ei": 4245.0,
+        "gj": 79.5,
+        "xf": 0.149,
+        "rho_a": 0.256,
+        "page_ref": "thesis p.23 (App. B)"
+      },
+      {
+        "name": "middle",
+        "y_start": 0.5,
+        "y_end": 1.0,
+        "ei": 4870.0,
+        "gj": 116.8,
+        "xf": 0.184,
+        "rho_a": 0.716,
+        "page_ref": "thesis p.23 (App. B)"
+      },
+      {
+        "name": "outer",
+        "y_start": 1.0,
+        "y_end": 1.5,
+        "ei": 4473.0,
+        "gj": 103.9,
+        "xf": 0.171,
+        "rho_a": 0.27,
+        "page_ref": "thesis p.23 (App. B)"
+      }
+    ],
+    "actuator": {
+      "mass_kg": 0.38,
+      "x_m": 0.3,
+      "y_m": 0.75,
+      "section": "middle",
+      "page_ref": "thesis p.12, p.23"
+    },
+    "thesis_fe_model": {
+      "solver": "MSC Nastran/Patran SOL 103",
+      "total_elements": 2892,
+      "element_breakdown": {
+        "skin_0.05mm": 2130,
+        "inner_le_spar_0.6mm": 60,
+        "middle_le_spar_0.5mm": 60,
+        "outer_le_spar_0.5mm": 60,
+        "inner_te_spar_0.2mm": 60,
+        "middle_te_spar_0.5mm": 60,
+        "outer_te_spar_0.4mm": 60,
+        "ribs_0.5mm": 400,
+        "actuator_point_mass_0.19kg": 2
+      },
+      "materials": {
+        "aluminium": {
+          "E_gpa": 70.0,
+          "nu": 0.3,
+          "rho_kg_m3": 2800.0
+        },
+        "polyester": {
+          "E_gpa": 2.0,
+          "nu": 0.38,
+          "rho_kg_m3": 1400.0
+        }
+      },
+      "missing_details": "Spar chordwise positions, rib count and spacing, and material assignment per component are not given in the thesis.",
+      "page_ref": "thesis p.11-12 (Tables 1-2)"
+    }
+  },
+  "rayleigh_ritz": {
+    "rebuilt": {
+      "M": [
+        [
+          0.07277592592592592,
+          0.050440500685871054,
+          0.010420060185185185,
+          0.006453408641975308
+        ],
+        [
+          0.050440500685871054,
+          0.037640321869488534,
+          0.006453408641975308,
+          0.004324590877914951
+        ],
+        [
+          0.010420060185185185,
+          0.006453408641975308,
+          0.003806885351851851,
+          0.0023836803225308636
+        ],
+        [
+          0.006453408641975308,
+          0.004324590877914951,
+          0.0023836803225308636,
+          0.0016217232111111106
+        ]
+      ],
+      "K": [
+        [
+          5368.098765432099,
+          8142.222222222221,
+          0.0,
+          0.0
+        ],
+        [
+          8142.222222222221,
+          16239.9341563786,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          66.71111111111111,
+          70.32592592592593
+        ],
+        [
+          0.0,
+          0.0,
+          70.32592592592593,
+          94.52510288065842
+        ]
+      ],
+      "modes": [
+        {
+          "mode_index": 1,
+          "mode_label": "1st torsion",
+          "dominant_type": "torsion",
+          "character": "torsion",
+          "frequency_hz": 15.382108149585333,
+          "se_bending_pct": 14.180525226091426,
+          "ke_bending_pct": 4.471267391002797,
+          "eigenvector": [
+            0.9851228697539222,
+            -0.4251691950703512,
+            21.78019693514038,
+            -12.65546620053784
+          ]
+        },
+        {
+          "mode_index": 2,
+          "mode_label": "1st bending",
+          "dominant_type": "bending",
+          "character": "bending",
+          "frequency_hz": 43.58523315478388,
+          "se_bending_pct": 85.84853917973737,
+          "ke_bending_pct": 63.282193671189056,
+          "eigenvector": [
+            -6.705904412336894,
+            2.726559846318106,
+            25.693103585139983,
+            -15.68215018656163
+          ]
+        },
+        {
+          "mode_index": 3,
+          "mode_label": "2nd torsion",
+          "dominant_type": "torsion",
+          "character": "torsion",
+          "frequency_hz": 80.07668618704335,
+          "se_bending_pct": 2.6991418344617544,
+          "ke_bending_pct": 0.8069790826292583,
+          "eigenvector": [
+            -1.0049157136201485,
+            1.0876005410010325,
+            -48.726426806238045,
+            83.62693344606839
+          ]
+        },
+        {
+          "mode_index": 4,
+          "mode_label": "2nd bending",
+          "dominant_type": "bending",
+          "character": "bending",
+          "frequency_hz": 347.1604207537768,
+          "se_bending_pct": 97.27179375971066,
+          "ke_bending_pct": 68.471886329114,
+          "eigenvector": [
+            18.276534394343695,
+            -25.242426908586342,
+            -50.25283478181404,
+            68.83334943706114
+          ]
+        }
+      ]
+    },
+    "printed": {
+      "M": [
+        [
+          0.0687,
+          0.0481,
+          0.0101,
+          0.0066
+        ],
+        [
+          0.0481,
+          0.0363,
+          0.0066,
+          0.0046
+        ],
+        [
+          0.0101,
+          0.0066,
+          0.0032,
+          0.0021
+        ],
+        [
+          0.0066,
+          0.0046,
+          0.0021,
+          0.0015
+        ]
+      ],
+      "K": [
+        [
+          5368.0,
+          8142.0,
+          0.0,
+          0.0
+        ],
+        [
+          8142.0,
+          16240.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          67.0,
+          70.0
+        ],
+        [
+          0.0,
+          0.0,
+          70.0,
+          95.0
+        ]
+      ],
+      "modes": [
+        {
+          "mode_index": 1,
+          "mode_label": "1st torsion",
+          "dominant_type": "torsion",
+          "character": "torsion",
+          "frequency_hz": 17.167765408284005,
+          "se_bending_pct": 18.90170702904369,
+          "ke_bending_pct": 7.484411589851589,
+          "eigenvector": [
+            1.2634383663908266,
+            -0.5384341780619851,
+            22.40549507935668,
+            -12.285599560338174
+          ]
+        },
+        {
+          "mode_index": 2,
+          "mode_label": "1st bending",
+          "dominant_type": "bending",
+          "character": "bending",
+          "frequency_hz": 48.61317242339886,
+          "se_bending_pct": 80.83945866477903,
+          "ke_bending_pct": 59.84376773463713,
+          "eigenvector": [
+            -7.262248694133154,
+            2.956943999995124,
+            32.58385793828228,
+            -20.030851811425077
+          ]
+        },
+        {
+          "mode_index": 3,
+          "mode_label": "2nd torsion",
+          "dominant_type": "torsion",
+          "character": "torsion",
+          "frequency_hz": 81.9815398684995,
+          "se_bending_pct": 2.6658537941563676,
+          "ke_bending_pct": 2.616462356061202,
+          "eigenvector": [
+            -1.4365835269406677,
+            1.2419021678649196,
+            -51.18641161062225,
+            85.60389808129243
+          ]
+        },
+        {
+          "mode_index": 4,
+          "mode_label": "2nd bending",
+          "dominant_type": "bending",
+          "character": "bending",
+          "frequency_hz": 322.1889848133128,
+          "se_bending_pct": 97.59298051202009,
+          "ke_bending_pct": 74.91059286312851,
+          "eigenvector": [
+            16.61481555333034,
+            -23.310300742196773,
+            -42.84080822243888,
+            58.7773860261036
+          ]
+        }
+      ]
+    },
+    "K_printed_raw_page_ref": "thesis p.24"
+  },
+  "beam_fe": {
+    "chosen_n_elements": 96,
+    "spectrum_first_8": [
+      {
+        "mode_index": 1,
+        "mode_label": "1st torsion",
+        "character": "torsion",
+        "se_bending_pct": 15.067392806290359,
+        "ke_bending_pct": 4.915599054477664,
+        "beam_fe_consistent_hz": 14.980069039939153,
+        "beam_fe_lumped_hz": 14.979889481724388,
+        "mystran_hz": null,
+        "mystran_vs_fe_lumped_pct": null,
+        "mystran_vs_fe_consistent_pct": null
+      },
+      {
+        "mode_index": 2,
+        "mode_label": "1st bending",
+        "character": "coupled",
+        "se_bending_pct": 83.62073936296278,
+        "ke_bending_pct": 62.334795744213714,
+        "beam_fe_consistent_hz": 42.53428002950205,
+        "beam_fe_lumped_hz": 42.53206635170549,
+        "mystran_hz": null,
+        "mystran_vs_fe_lumped_pct": null,
+        "mystran_vs_fe_consistent_pct": null
+      },
+      {
+        "mode_index": 3,
+        "mode_label": "2nd torsion",
+        "character": "torsion",
+        "se_bending_pct": 5.554172432944352,
+        "ke_bending_pct": 0.9366885140216651,
+        "beam_fe_consistent_hz": 62.785670331999285,
+        "beam_fe_lumped_hz": 62.77365540796335,
+        "mystran_hz": null,
+        "mystran_vs_fe_lumped_pct": null,
+        "mystran_vs_fe_consistent_pct": null
+      },
+      {
+        "mode_index": 4,
+        "mode_label": "3rd torsion",
+        "character": "torsion",
+        "se_bending_pct": 4.147991312820161,
+        "ke_bending_pct": 8.318466523854815,
+        "beam_fe_consistent_hz": 103.41369836228999,
+        "beam_fe_lumped_hz": 103.35817685869216,
+        "mystran_hz": null,
+        "mystran_vs_fe_lumped_pct": null,
+        "mystran_vs_fe_consistent_pct": null
+      },
+      {
+        "mode_index": 5,
+        "mode_label": "4th torsion",
+        "character": "torsion",
+        "se_bending_pct": 1.5772609636907977,
+        "ke_bending_pct": 6.207093616261513,
+        "beam_fe_consistent_hz": 148.48778679185224,
+        "beam_fe_lumped_hz": 148.34554622039013,
+        "mystran_hz": null,
+        "mystran_vs_fe_lumped_pct": null,
+        "mystran_vs_fe_consistent_pct": null
+      },
+      {
+        "mode_index": 6,
+        "mode_label": "5th torsion",
+        "character": "torsion",
+        "se_bending_pct": 7.654977714908082,
+        "ke_bending_pct": 9.90529249368992,
+        "beam_fe_consistent_hz": 172.1720887575724,
+        "beam_fe_lumped_hz": 171.9495830314254,
+        "mystran_hz": null,
+        "mystran_vs_fe_lumped_pct": null,
+        "mystran_vs_fe_consistent_pct": null
+      },
+      {
+        "mode_index": 7,
+        "mode_label": "2nd bending",
+        "character": "coupled",
+        "se_bending_pct": 50.94600687919606,
+        "ke_bending_pct": 50.407048530446055,
+        "beam_fe_consistent_hz": 225.60863785552212,
+        "beam_fe_lumped_hz": 225.34212934625873,
+        "mystran_hz": null,
+        "mystran_vs_fe_lumped_pct": null,
+        "mystran_vs_fe_consistent_pct": null
+      },
+      {
+        "mode_index": 8,
+        "mode_label": "6th torsion",
+        "character": "torsion",
+        "se_bending_pct": 12.14155826785855,
+        "ke_bending_pct": 25.210829322907724,
+        "beam_fe_consistent_hz": 257.28270141671936,
+        "beam_fe_lumped_hz": 256.64578732634396,
+        "mystran_hz": null,
+        "mystran_vs_fe_lumped_pct": null,
+        "mystran_vs_fe_consistent_pct": null
+      }
+    ]
+  },
+  "mystran": {
+    "available": false,
+    "status": "not_run",
+    "reason": "mystran binary not found on PATH",
+    "n_elements": 96,
+    "root_max_disp": null
+  },
+  "comparison_table": [
+    {
+      "mode_description": "1st bending",
+      "rr_rebuilt_hz": 43.58523315478388,
+      "rr_rebuilt_mode_index": 2,
+      "rr_rebuilt_se_bending_pct": 85.84853917973737,
+      "rr_printed_hz": 48.61317242339886,
+      "rr_printed_mode_index": 2,
+      "rr_printed_se_bending_pct": 80.83945866477903,
+      "beam_fe_hz": 42.53428002950205,
+      "beam_fe_mode_index": 2,
+      "beam_fe_lumped_hz": 42.53206635170549,
+      "beam_fe_ke_bending_pct": 62.334795744213714,
+      "beam_fe_se_bending_pct": 83.62073936296278,
+      "mystran_hz": null,
+      "mystran_mode_index": null,
+      "thesis_analytical_hz": 49.7,
+      "thesis_analytical_comment": "possible 1st torsion",
+      "thesis_fe_hz": 21.1,
+      "thesis_fe_label": "1st bending",
+      "diff_rr_printed_vs_thesis_ana_pct": -2.1867758080505935,
+      "diff_rr_rebuilt_vs_thesis_ana_pct": -12.303353813312121,
+      "diff_beam_fe_vs_thesis_fe_pct": 101.58426554266373,
+      "diff_mystran_vs_beam_fe_lumped_pct": null,
+      "diff_mystran_vs_beam_fe_consistent_pct": null,
+      "rr_rebuilt_ge_beam_fe": true
+    },
+    {
+      "mode_description": "1st torsion",
+      "rr_rebuilt_hz": 15.382108149585333,
+      "rr_rebuilt_mode_index": 1,
+      "rr_rebuilt_se_bending_pct": 14.180525226091426,
+      "rr_printed_hz": 17.167765408284005,
+      "rr_printed_mode_index": 1,
+      "rr_printed_se_bending_pct": 18.90170702904369,
+      "beam_fe_hz": 14.980069039939153,
+      "beam_fe_mode_index": 1,
+      "beam_fe_lumped_hz": 14.979889481724388,
+      "beam_fe_ke_bending_pct": 4.915599054477664,
+      "beam_fe_se_bending_pct": 15.067392806290359,
+      "mystran_hz": null,
+      "mystran_mode_index": null,
+      "thesis_analytical_hz": 16.9,
+      "thesis_analytical_comment": "possible 1st bending",
+      "thesis_fe_hz": 246.7,
+      "thesis_fe_label": "'1st' torsion",
+      "diff_rr_printed_vs_thesis_ana_pct": 1.5844106999053635,
+      "diff_rr_rebuilt_vs_thesis_ana_pct": -8.9816085823353,
+      "diff_beam_fe_vs_thesis_fe_pct": -93.92781960278104,
+      "diff_mystran_vs_beam_fe_lumped_pct": null,
+      "diff_mystran_vs_beam_fe_consistent_pct": null,
+      "rr_rebuilt_ge_beam_fe": true
+    },
+    {
+      "mode_description": "2nd bending",
+      "rr_rebuilt_hz": 347.1604207537768,
+      "rr_rebuilt_mode_index": 4,
+      "rr_rebuilt_se_bending_pct": 97.27179375971066,
+      "rr_printed_hz": 322.1889848133128,
+      "rr_printed_mode_index": 4,
+      "rr_printed_se_bending_pct": 97.59298051202009,
+      "beam_fe_hz": 225.60863785552212,
+      "beam_fe_mode_index": 7,
+      "beam_fe_lumped_hz": 225.34212934625873,
+      "beam_fe_ke_bending_pct": 50.407048530446055,
+      "beam_fe_se_bending_pct": 50.94600687919606,
+      "mystran_hz": null,
+      "mystran_mode_index": null,
+      "thesis_analytical_hz": 386.5,
+      "thesis_analytical_comment": "possible 2nd torsion",
+      "thesis_fe_hz": 104.9,
+      "thesis_fe_label": "2nd bending",
+      "diff_rr_printed_vs_thesis_ana_pct": -16.639331225533557,
+      "diff_rr_rebuilt_vs_thesis_ana_pct": -10.178416363835238,
+      "diff_beam_fe_vs_thesis_fe_pct": 115.07019814635092,
+      "diff_mystran_vs_beam_fe_lumped_pct": null,
+      "diff_mystran_vs_beam_fe_consistent_pct": null,
+      "rr_rebuilt_ge_beam_fe": true
+    },
+    {
+      "mode_description": "2nd torsion",
+      "rr_rebuilt_hz": 80.07668618704335,
+      "rr_rebuilt_mode_index": 3,
+      "rr_rebuilt_se_bending_pct": 2.6991418344617544,
+      "rr_printed_hz": 81.9815398684995,
+      "rr_printed_mode_index": 3,
+      "rr_printed_se_bending_pct": 2.6658537941563676,
+      "beam_fe_hz": 62.785670331999285,
+      "beam_fe_mode_index": 3,
+      "beam_fe_lumped_hz": 62.77365540796335,
+      "beam_fe_ke_bending_pct": 0.9366885140216651,
+      "beam_fe_se_bending_pct": 5.554172432944352,
+      "mystran_hz": null,
+      "mystran_mode_index": null,
+      "thesis_analytical_hz": 79.2,
+      "thesis_analytical_comment": "possible 2nd bending",
+      "thesis_fe_hz": 250.1,
+      "thesis_fe_label": "'2nd' torsion",
+      "diff_rr_printed_vs_thesis_ana_pct": 3.512045288509461,
+      "diff_rr_rebuilt_vs_thesis_ana_pct": 1.1069270038426102,
+      "diff_beam_fe_vs_thesis_fe_pct": -74.89577355777718,
+      "diff_mystran_vs_beam_fe_lumped_pct": null,
+      "diff_mystran_vs_beam_fe_consistent_pct": null,
+      "rr_rebuilt_ge_beam_fe": true
+    }
+  ],
+  "validation": {
+    "uniform_beam_vs_analytical": {
+      "n_elements": 96,
+      "parameters": {
+        "length_m": 1.5,
+        "ei_nm2": 4245.0,
+        "gj_nm2_rad": 79.5,
+        "mass_per_length_kg_m": 0.128,
+        "i_theta_per_length_kg_m": 0.0026666666666666666
+      },
+      "bending": [
+        {
+          "mode": "1",
+          "analytical_hz": 45.29207610044563,
+          "beam_fe_hz": 45.29207742811267,
+          "rel_error_pct": 2.931345076846151e-06
+        },
+        {
+          "mode": "2",
+          "analytical_hz": 283.840595836557,
+          "beam_fe_hz": 283.8405968614998,
+          "rel_error_pct": 3.610980415987204e-07
+        },
+        {
+          "mode": "3",
+          "analytical_hz": 794.7618872531233,
+          "beam_fe_hz": 794.761912254581,
+          "rel_error_pct": 3.1457796535276573e-06
+        }
+      ],
+      "torsion": [
+        {
+          "mode": "1",
+          "analytical_hz": 28.777161083053343,
+          "beam_fe_hz": 28.77748224311906,
+          "rel_error_pct": 0.001116024144250371
+        },
+        {
+          "mode": "2",
+          "analytical_hz": 86.33148324916003,
+          "beam_fe_hz": 86.34015103312123,
+          "rel_error_pct": 0.010040119357366838
+        },
+        {
+          "mode": "3",
+          "analytical_hz": 143.88580541526673,
+          "beam_fe_hz": 143.9259354238809,
+          "rel_error_pct": 0.027890178950141488
+        }
+      ],
+      "max_abs_error_pct_bending": 3.1457796535276573e-06,
+      "max_abs_error_pct_torsion": 0.027890178950141488,
+      "max_abs_error_pct_all": 0.027890178950141488
+    },
+    "mesh_convergence": {
+      "chosen_n_elements": 96,
+      "finest_n_elements": 192,
+      "all_first_4_ascending_monotonic": true,
+      "all_monotonic": false,
+      "all_monotonic_from_n6": true,
+      "chosen_vs_finest_pct": {
+        "1st bending": 0.0006798829131338673,
+        "1st torsion": 0.0002323683965756787,
+        "2nd bending": 0.0439749908766953,
+        "2nd torsion": 0.004308927641386068
+      },
+      "max_chosen_vs_finest_pct": 0.0439749908766953
+    },
+    "rayleigh_ritz_matrices": {
+      "K_rebuilt_vs_printed": {
+        "max_abs_diff": 0.47489711934157697,
+        "max_rel_diff_nonzero": 0.004998917045700811,
+        "max_rel_diff_rounded": 0.0,
+        "exact_match_after_rounding": true,
+        "rel_diff_matrix": [
+          [
+            1.8398925502765282e-05,
+            2.729332132409819e-05,
+            0.0,
+            0.0
+          ],
+          [
+            2.729332132409819e-05,
+            4.054410184718946e-06,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.00431177446102823,
+            0.004656084656084707
+          ],
+          [
+            0.0,
+            0.0,
+            0.004656084656084707,
+            0.004998917045700811
+          ]
+        ]
+      },
+      "M_rebuilt_vs_printed": {
+        "max_abs_diff": 0.004075925925925927,
+        "max_rel_diff_nonzero": 0.18965167245370335,
+        "max_rel_diff_rounded": 0.18749999999999994,
+        "exact_match_after_rounding": false,
+        "rel_diff_matrix": [
+          [
+            0.05932934389994072,
+            0.04865905791831719,
+            0.031689127246057956,
+            0.022210811821923044
+          ],
+          [
+            0.04865905791831719,
+            0.03692346747902301,
+            0.022210811821923044,
+            0.05987154827935839
+          ],
+          [
+            0.031689127246057956,
+            0.022210811821923044,
+            0.18965167245370335,
+            0.13508586787183985
+          ],
+          [
+            0.022210811821923044,
+            0.05987154827935839,
+            0.13508586787183985,
+            0.08114880740740706
+          ]
+        ]
+      },
+      "M_rebuilt_spd": true,
+      "M_printed_spd": true,
+      "M11_rebuilt": 0.07277592592592592,
+      "M11_printed": 0.0687,
+      "M33_rebuilt": 0.003806885351851851,
+      "M33_printed": 0.0032,
+      "m11_breakdown": {
+        "formula": "M11 = c * sum_sections(rhoA_s * integral((y/b)^4 dy)) + mA * (yA/b)^4",
+        "chord_c_m": 0.5,
+        "span_b_m": 1.5,
+        "sections": [
+          {
+            "name": "inner",
+            "y_start_m": 0.0,
+            "y_end_m": 0.5,
+            "rho_a_kg_m2": 0.256,
+            "integral_y_over_b_pow4_m": 0.0012345679012345674,
+            "contribution": 0.00015802469135802464,
+            "share_of_total_pct": 0.21713868885552634
+          },
+          {
+            "name": "middle",
+            "y_start_m": 0.5,
+            "y_end_m": 1.0,
+            "rho_a_kg_m2": 0.716,
+            "integral_y_over_b_pow4_m": 0.038271604938271586,
+            "contribution": 0.013701234567901227,
+            "share_of_total_pct": 18.826602882176807
+          },
+          {
+            "name": "outer",
+            "y_start_m": 1.0,
+            "y_end_m": 1.5,
+            "rho_a_kg_m2": 0.27,
+            "integral_y_over_b_pow4_m": 0.26049382716049385,
+            "contribution": 0.03516666666666667,
+            "share_of_total_pct": 48.32184025038806
+          }
+        ],
+        "distributed_subtotal": 0.049025925925925924,
+        "distributed_share_of_total_pct": 67.36558182142039,
+        "actuator": {
+          "mass_kg": 0.38,
+          "y_m": 0.75,
+          "y_over_b": 0.5,
+          "y_over_b_pow4": 0.0625,
+          "contribution": 0.02375,
+          "share_of_total_pct": 32.63441817857961
+        },
+        "total_rebuilt": 0.07277592592592592,
+        "printed_p24": 0.0687,
+        "diff_rebuilt_minus_printed": 0.004075925925925927,
+        "rel_diff_rebuilt_vs_printed_pct": 5.932934389994072,
+        "implied_distributed_mass_factor": {
+          "label": "implied by the printed matrix, diagnostic only, not used",
+          "factor": 0.9168618266978923,
+          "pct_change_vs_app_b": -8.313817330210771
+        }
+      },
+      "m33_breakdown": {
+        "formula": "M33 = sum_sections(rhoA_s * integral_0^c (x - xf_s)^2 dx * integral((y/b)^2 dy)) + mA * (yA/b)^2 * (xA - xf_mid)^2",
+        "chord_c_m": 0.5,
+        "span_b_m": 1.5,
+        "sections": [
+          {
+            "name": "inner",
+            "y_start_m": 0.0,
+            "y_end_m": 0.5,
+            "xf_m": 0.149,
+            "rho_a_kg_m2": 0.256,
+            "chord_i2_m3": 0.015517166666666665,
+            "integral_y_over_b_pow2_m": 0.018518518518518514,
+            "contribution": 7.356286419753084e-05,
+            "share_of_total_pct": 1.9323635307731646
+          },
+          {
+            "name": "middle",
+            "y_start_m": 0.5,
+            "y_end_m": 1.0,
+            "xf_m": 0.184,
+            "rho_a_kg_m2": 0.716,
+            "chord_i2_m3": 0.012594666666666664,
+            "integral_y_over_b_pow2_m": 0.1296296296296296,
+            "contribution": 0.001168971654320987,
+            "share_of_total_pct": 30.706773287836032
+          },
+          {
+            "name": "outer",
+            "y_start_m": 1.0,
+            "y_end_m": 1.5,
+            "xf_m": 0.171,
+            "rho_a_kg_m2": 0.27,
+            "chord_i2_m3": 0.013537166666666663,
+            "integral_y_over_b_pow2_m": 0.35185185185185186,
+            "contribution": 0.0012860308333333332,
+            "share_of_total_pct": 33.781706420650316
+          }
+        ],
+        "distributed_subtotal": 0.002528565351851851,
+        "distributed_share_of_total_pct": 66.42084323925951,
+        "actuator": {
+          "mass_kg": 0.38,
+          "x_m": 0.3,
+          "y_m": 0.75,
+          "xf_section_m": 0.184,
+          "x_minus_xf_m": 0.11599999999999999,
+          "y_over_b": 0.5,
+          "contribution": 0.0012783199999999997,
+          "share_of_total_pct": 33.57915676074048
+        },
+        "total_rebuilt": 0.003806885351851851,
+        "printed_p24": 0.0032,
+        "diff_rebuilt_minus_printed": 0.0006068853518518508,
+        "rel_diff_rebuilt_vs_printed_pct": 18.965167245370335,
+        "implied_distributed_mass_factor": {
+          "label": "implied by the printed matrix, diagnostic only, not used",
+          "factor": 0.7599882670988177,
+          "pct_change_vs_app_b": -24.001173290118228
+        }
+      },
+      "implied_rho_a_scaling_diagnostic": {
+        "label": "implied by the printed matrix, diagnostic only, not used",
+        "m11_implied_factor": 0.9168618266978923,
+        "m11_implied_pct_change": -8.313817330210771,
+        "m33_implied_factor": 0.7599882670988177,
+        "m33_implied_pct_change": -24.001173290118228,
+        "abs_factor_difference": 0.15687355959907456,
+        "consistent_with_uniform_rho_a_scaling": false,
+        "note": "The implied uniform distributed-mass scaling factors required to reproduce the thesis-printed M11 (0.9169) and M33 (0.7600) disagree substantially (|delta| = 0.1569). Therefore the thesis mass discrepancy was not a simple uniform scaling of rhoA across sections (diagnostic only, not used)."
+      }
+    },
+    "cross_method": {
+      "mystran_status": "not_run",
+      "mystran_reason": "mystran binary not found on PATH",
+      "mystran_root_max_disp": null,
+      "mystran_max_diff_vs_fe_lumped_pct": null,
+      "mystran_max_diff_vs_fe_consistent_paired_pct": null,
+      "rr_upper_bound_all_paired": true
+    }
+  },
+  "convergence": {
+    "meshes": [
+      3,
+      6,
+      12,
+      24,
+      48,
+      96,
+      192
+    ],
+    "chosen_n_elements": 96,
+    "finest_n_elements": 192,
+    "records": [
+      {
+        "n_elements": 3,
+        "elements_per_section": 1,
+        "first_4_ascending_hz": [
+          15.334170350405019,
+          42.68077135939418,
+          72.19859690685638,
+          136.27871804115088
+        ],
+        "paired_hz": {
+          "1st bending": 42.68077135939418,
+          "1st torsion": 15.334170350405019,
+          "2nd bending": 219.06254442802614,
+          "2nd torsion": 72.19859690685638
+        },
+        "rel_diff_vs_finest_pct": {
+          "1st bending": 0.3450899111539834,
+          "1st torsion": 2.36405413945326,
+          "2nd bending": -2.8588270178289306,
+          "2nd torsion": 14.997112414927805
+        }
+      },
+      {
+        "n_elements": 6,
+        "elements_per_section": 2,
+        "first_4_ascending_hz": [
+          14.99063319140981,
+          42.63086404432637,
+          63.65678493301726,
+          108.5965217228778
+        ],
+        "paired_hz": {
+          "1st bending": 42.63086404432637,
+          "1st torsion": 14.99063319140981,
+          "2nd bending": 242.4744909997671,
+          "2nd torsion": 63.65678493301726
+        },
+        "rel_diff_vs_finest_pct": {
+          "1st bending": 0.2277547773642565,
+          "1st torsion": 0.07075391265809143,
+          "2nd bending": 7.5229749360968565,
+          "2nd torsion": 1.391810458021352
+        }
+      },
+      {
+        "n_elements": 12,
+        "elements_per_section": 4,
+        "first_4_ascending_hz": [
+          14.982685869550405,
+          42.55827683900083,
+          63.01017741774379,
+          104.77848502509835
+        ],
+        "paired_hz": {
+          "1st bending": 42.55827683900083,
+          "1st torsion": 14.982685869550405,
+          "2nd bending": 232.85125160454817,
+          "2nd torsion": 63.01017741774379
+        },
+        "rel_diff_vs_finest_pct": {
+          "1st bending": 0.05709784186846601,
+          "1st torsion": 0.017701150983361086,
+          "2nd bending": 3.255642219859996,
+          "2nd torsion": 0.3619012865429892
+        }
+      },
+      {
+        "n_elements": 24,
+        "elements_per_section": 8,
+        "first_4_ascending_hz": [
+          14.980691483174246,
+          42.54000206913805,
+          62.83964548423164,
+          103.74231210367164
+        ],
+        "paired_hz": {
+          "1st bending": 42.54000206913805,
+          "1st torsion": 14.980691483174246,
+          "2nd bending": 227.5265990093797,
+          "2nd torsion": 62.83964548423164
+        },
+        "rel_diff_vs_finest_pct": {
+          "1st bending": 0.01413274619234993,
+          "1st torsion": 0.004387520684557834,
+          "2nd bending": 0.8944763703180284,
+          "2nd torsion": 0.09027994251975724
+        }
+      },
+      {
+        "n_elements": 48,
+        "elements_per_section": 16,
+        "first_4_ascending_hz": [
+          14.980192559642,
+          42.53542462939566,
+          62.79649113154863,
+          103.47958956857464
+        ],
+        "paired_hz": {
+          "1st bending": 42.53542462939566,
+          "1st torsion": 14.980192559642,
+          "2nd bending": 226.00217790236627,
+          "2nd torsion": 62.79649113154863
+        },
+        "rel_diff_vs_finest_pct": {
+          "1st bending": 0.0033709068936952453,
+          "1st torsion": 0.0010569306168020233,
+          "2nd bending": 0.21848652987901748,
+          "2nd torsion": 0.021544175354032774
+        }
+      },
+      {
+        "n_elements": 96,
+        "elements_per_section": 32,
+        "first_4_ascending_hz": [
+          14.980069039939153,
+          42.53428002950205,
+          62.785670331999285,
+          103.41369836228999
+        ],
+        "paired_hz": {
+          "1st bending": 42.53428002950205,
+          "1st torsion": 14.980069039939153,
+          "2nd bending": 225.60863785552212,
+          "2nd torsion": 62.785670331999285
+        },
+        "rel_diff_vs_finest_pct": {
+          "1st bending": 0.0006798829131338673,
+          "1st torsion": 0.0002323683965756787,
+          "2nd bending": 0.0439749908766953,
+          "2nd torsion": 0.004308927641386068
+        }
+      },
+      {
+        "n_elements": 192,
+        "elements_per_section": 64,
+        "first_4_ascending_hz": [
+          14.980034231073803,
+          42.533990848166,
+          62.782965059463756,
+          103.39723392958946
+        ],
+        "paired_hz": {
+          "1st bending": 42.533990848166,
+          "1st torsion": 14.980034231073803,
+          "2nd bending": 225.50947008662544,
+          "2nd torsion": 62.782965059463756
+        },
+        "rel_diff_vs_finest_pct": {
+          "1st bending": 0.0,
+          "1st torsion": 0.0,
+          "2nd bending": 0.0,
+          "2nd torsion": 0.0
+        }
+      }
+    ],
+    "monotonic_first_4_ascending": [
+      true,
+      true,
+      true,
+      true
+    ],
+    "all_first_4_ascending_monotonic": true,
+    "monotonic_decreasing": {
+      "1st bending": true,
+      "1st torsion": true,
+      "2nd bending": false,
+      "2nd torsion": true
+    },
+    "monotonic_decreasing_from_n6": {
+      "1st bending": true,
+      "1st torsion": true,
+      "2nd bending": true,
+      "2nd torsion": true
+    },
+    "all_monotonic": false,
+    "all_monotonic_from_n6": true,
+    "chosen_vs_finest_pct": {
+      "1st bending": 0.0006798829131338673,
+      "1st torsion": 0.0002323683965756787,
+      "2nd bending": 0.0439749908766953,
+      "2nd torsion": 0.004308927641386068
+    },
+    "max_chosen_vs_finest_pct": 0.0439749908766953
+  },
+  "assumptions": [
+    "Spanwise section boundaries are taken as 0-0.5 m (inner), 0.5-1.0 m (middle), and 1.0-1.5 m (outer) per thesis Eq. 6 (p.8).",
+    "Sectional mass density rhoA is distributed uniformly over chord x in [0, c], with the control surface modelled massless (thesis p.8).",
+    "Actuator mass mA = 0.38 kg is treated as a rigid point mass at (xA, yA) = (0.30, 0.75) m referenced to the middle-section flexural axis xf_m = 0.184 m (thesis p.23).",
+    "Consistent with thesis Eq. 4-7, the bending deflection w(y) is treated as continuous along the local flexural axis despite the piecewise step in xf between sections (0.149 -> 0.184 -> 0.171 m).",
+    "Euler-Bernoulli bending (zero transverse shear) and St-Venant uniform torsion (no warping restraint) are used in both beam_fe and the MYSTRAN CBAR deck.",
+    "In MYSTRAN SOL 103, DOFs 1, 2, and 6 (in-plane chordwise translation, axial translation, and in-plane rotation) are constrained on all grids so the 3-D CBAR model matches the 1-D bending-torsion formulation with lumped CONM2 mass."
+  ]
+}

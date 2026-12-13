@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Install native build tools for MYSTRAN
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gfortran g++ cmake
+
+      - name: Cache MYSTRAN 19.0.0
+        id: cache-mystran
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/mystran-19.0.0
+          key: mystran-19.0.0-${{ runner.os }}-${{ hashFiles('scripts/install-mystran.sh') }}
+
+      - name: Build MYSTRAN 19.0.0
+        if: steps.cache-mystran.outputs.cache-hit != 'true'
+        run: bash scripts/install-mystran.sh "$HOME/.local/mystran-19.0.0"
+
+      - name: Add MYSTRAN to PATH
+        run: echo "$HOME/.local/mystran-19.0.0/bin" >> "$GITHUB_PATH"
+
+      - name: Install Typst
+        uses: typst-community/setup-typst@v4
+        with:
+          typst-version: "0.15.1"
+
+      - name: Run tests
+        run: make test
+
+      - name: Generate results and compile PDFs
+        run: make pdfs
+
+      - name: Upload compiled PDFs
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-pdf
+          path: build/pdfs/*.pdf
+          if-no-files-found: error

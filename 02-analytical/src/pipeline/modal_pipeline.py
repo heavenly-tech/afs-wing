@@ -1,0 +1,754 @@
+"""CLI runner for Stage 01: computes all modal results, tables, and figures.
+
+Usage:
+    python -m structmodal.run
+    python 01-structure-modal/run.py
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+
+from common.thesis_data import (
+    ACTUATOR_MASS_POINT,
+    PRINTED_MATRICES,
+    THESIS_FE_MODEL_SUMMARY,
+    THESIS_MODAL_TABLE5,
+    WING_GEOMETRY,
+    WING_SECTIONS,
+)
+from analytical.analytical import uniform_cantilever_bending_hz, uniform_cantilever_torsion_hz
+from structure.beam_fe import BeamFEResult, solve_beam_fe, solve_uniform_beam_fe
+from structure.mystran_model import MystranResult, run_mystran_modal
+from analytical.rayleigh_ritz import (
+    RayleighRitzResult,
+    compare_matrices,
+    compute_implied_rho_a_scaling_diagnostic,
+    compute_m11_breakdown,
+    compute_m33_breakdown,
+    solve_rayleigh_ritz_printed,
+    solve_rayleigh_ritz_rebuilt,
+)
+
+STAGE_DIR = Path(__file__).resolve().parents[2]
+RESULTS_DIR = STAGE_DIR / "results"
+FIGURES_DIR = STAGE_DIR / "figures"
+OUT_DIR = STAGE_DIR / "out" / "mystran"
+
+# Convergence sweep element counts (multiples of 3 so section boundaries at
+# 0.5 and 1.0 m are exact mesh nodes; N >= 6 also places a node at yA = 0.75 m).
+# N = 96 is the chosen production mesh; N = 192 is the finest reference mesh.
+CONVERGENCE_MESHES = (3, 6, 12, 24, 48, 96, 192)
+CHOSEN_N_ELEMENTS = 96
+
+# The 4 physical mode types compared across models
+PAIRED_MODE_SPECS = (
+    ("1st bending", "1st_bending"),
+    ("1st torsion", "1st_torsion"),
+    ("2nd bending", "2nd_bending"),
+    ("2nd torsion", "2nd_torsion"),
+)
+
+
+def _pct_diff(value: float | None, ref: float | None) -> float | None:
+    if value is None or ref is None or ref == 0.0:
+        return None
+    return 100.0 * (value - ref) / ref
+
+
+def _run_uniform_analytical_validation(n_elements: int) -> dict:
+    """Validate beam_fe (S = 0, uniform properties) against closed-form formulas."""
+    L = WING_GEOMETRY["span_b"]
+    sec = WING_SECTIONS[0]
+    c = WING_GEOMETRY["chord_c"]
+    ei = sec.ei
+    gj = sec.gj
+    m_len = sec.rho_a * c
+    # Uniform rectangle about mid-chord (xf = c/2 => S = 0)
+    i_theta_len = sec.rho_a * (c**3) / 12.0
+
+    ana_b = uniform_cantilever_bending_hz(L, ei, m_len, n_modes=3)
+    ana_t = uniform_cantilever_torsion_hz(L, gj, i_theta_len, n_modes=3)
+    fe_res = solve_uniform_beam_fe(
+        length=L,
+        ei=ei,
+        gj=gj,
+        mass_per_length=m_len,
+        i_theta_per_length=i_theta_len,
+        n_elements=n_elements,
+        mass_formulation="consistent",
+        n_modes=30,
+    )
+
+    fe_b = np.array([m.frequency_hz for m in fe_res.modes if m.dominant_type == "bending"][:3])
+    fe_t = np.array([m.frequency_hz for m in fe_res.modes if m.dominant_type == "torsion"][:3])
+    if len(fe_b) < 3 or len(fe_t) < 3:
+        raise RuntimeError(
+            f"Expected at least 3 bending and 3 torsion modes in uniform validation; "
+            f"got {len(fe_b)} bending and {len(fe_t)} torsion"
+        )
+
+    b_rows = []
+    for k in range(3):
+        err_pct = float(100.0 * (fe_b[k] - ana_b[k]) / ana_b[k])
+        b_rows.append(
+            {
+                "mode": f"{k + 1}",
+                "analytical_hz": float(ana_b[k]),
+                "beam_fe_hz": float(fe_b[k]),
+                "rel_error_pct": err_pct,
+            }
+        )
+
+    t_rows = []
+    for k in range(3):
+        err_pct = float(100.0 * (fe_t[k] - ana_t[k]) / ana_t[k])
+        t_rows.append(
+            {
+                "mode": f"{k + 1}",
+                "analytical_hz": float(ana_t[k]),
+                "beam_fe_hz": float(fe_t[k]),
+                "rel_error_pct": err_pct,
+            }
+        )
+
+    return {
+        "n_elements": n_elements,
+        "parameters": {
+            "length_m": L,
+            "ei_nm2": ei,
+            "gj_nm2_rad": gj,
+            "mass_per_length_kg_m": m_len,
+            "i_theta_per_length_kg_m": i_theta_len,
+        },
+        "bending": b_rows,
+        "torsion": t_rows,
+        "max_abs_error_pct_bending": float(max(abs(r["rel_error_pct"]) for r in b_rows)),
+        "max_abs_error_pct_torsion": float(max(abs(r["rel_error_pct"]) for r in t_rows)),
+        "max_abs_error_pct_all": float(
+            max(abs(r["rel_error_pct"]) for r in b_rows + t_rows)
+        ),
+    }
+
+
+def _run_mesh_convergence() -> dict:
+    """Run beam_fe (consistent) mesh refinement study across CONVERGENCE_MESHES."""
+    records = []
+    for n_el in CONVERGENCE_MESHES:
+        res = solve_beam_fe(n_elements=n_el, mass_formulation="consistent", n_modes=10)
+        paired = {label: float(res.mode_by_label(label).frequency_hz) for label, _ in PAIRED_MODE_SPECS}
+        records.append(
+            {
+                "n_elements": n_el,
+                "elements_per_section": n_el // 3,
+                "first_4_ascending_hz": [float(m.frequency_hz) for m in res.modes[:4]],
+                "paired_hz": paired,
+            }
+        )
+
+    finest = records[-1]
+    chosen = next(r for r in records if r["n_elements"] == CHOSEN_N_ELEMENTS)
+
+    # Check relative change of each mesh vs finest mesh
+    for rec in records:
+        rec["rel_diff_vs_finest_pct"] = {
+            label: float(100.0 * (rec["paired_hz"][label] - finest["paired_hz"][label]) / finest["paired_hz"][label])
+            for label, _ in PAIRED_MODE_SPECS
+        }
+
+    # Monotonicity checks:
+    # 1) First 4 ascending eigenvalues (Rayleigh-Ritz nesting guarantees lambda_k(N1) >= lambda_k(N2)
+    #    for every nested refinement N = 3..192).
+    # 2) Paired physical modes (1B, 1T, 2B, 2T): at N = 3 only 3 torsion DOFs exist, so 2nd bending
+    #    appears as mode 5 before modes 4T/5T enter at N >= 6 (where yA = 0.75 m is also an exact node).
+    monotonic_first_4_ascending = [
+        all(
+            records[i]["first_4_ascending_hz"][k] >= records[i + 1]["first_4_ascending_hz"][k] - 1e-9
+            for i in range(len(records) - 1)
+        )
+        for k in range(4)
+    ]
+    monotonic_all = {}
+    monotonic_from_n6 = {}
+    records_from_n6 = [r for r in records if r["n_elements"] >= 6]
+    for label, _ in PAIRED_MODE_SPECS:
+        seq = [r["paired_hz"][label] for r in records]
+        monotonic_all[label] = all(seq[i] >= seq[i + 1] - 1e-9 for i in range(len(seq) - 1))
+        seq6 = [r["paired_hz"][label] for r in records_from_n6]
+        monotonic_from_n6[label] = all(seq6[i] >= seq6[i + 1] - 1e-9 for i in range(len(seq6) - 1))
+
+    max_chosen_vs_finest = max(abs(v) for v in chosen["rel_diff_vs_finest_pct"].values())
+
+    return {
+        "meshes": list(CONVERGENCE_MESHES),
+        "chosen_n_elements": CHOSEN_N_ELEMENTS,
+        "finest_n_elements": CONVERGENCE_MESHES[-1],
+        "records": records,
+        "monotonic_first_4_ascending": monotonic_first_4_ascending,
+        "all_first_4_ascending_monotonic": all(monotonic_first_4_ascending),
+        "monotonic_decreasing": monotonic_all,
+        "monotonic_decreasing_from_n6": monotonic_from_n6,
+        "all_monotonic": all(monotonic_all.values()),
+        "all_monotonic_from_n6": all(monotonic_from_n6.values()),
+        "chosen_vs_finest_pct": chosen["rel_diff_vs_finest_pct"],
+        "max_chosen_vs_finest_pct": float(max_chosen_vs_finest),
+    }
+
+
+def _build_comparison_rows(
+    rr_rebuilt: RayleighRitzResult,
+    rr_printed: RayleighRitzResult,
+    fe_consistent: BeamFEResult,
+    fe_lumped: BeamFEResult,
+    mystran_res: MystranResult,
+) -> list[dict]:
+    """Pair the 4 physical modes (1B, 1T, 2B, 2T) across all methods."""
+    thesis_ana_by_rr_idx = {
+        row["rr_index"]: row for row in THESIS_MODAL_TABLE5["analytical_rr_ascending"]
+    }
+    thesis_fe = THESIS_MODAL_TABLE5["fe_nastran"]
+
+    rows: list[dict] = []
+    for label, fe_key in PAIRED_MODE_SPECS:
+        m_rr_reb = rr_rebuilt.mode_by_label(label)
+        m_rr_prt = rr_printed.mode_by_label(label)
+        m_fe_con = fe_consistent.mode_by_label(label)
+        m_fe_lmp = fe_lumped.mode_by_label(label)
+
+        if mystran_res.status == "ok":
+            m_mys = mystran_res.mode_by_label(label)
+            mys_hz: float | None = float(m_mys.frequency_hz)
+            mys_mode_idx: int | None = int(m_mys.mode_index)
+        else:
+            mys_hz = None
+            mys_mode_idx = None
+
+        # Pair the thesis analytical eigenvalue that corresponds to the same
+        # RR printed-matrix eigenvalue index (eigenvector energy identifies the
+        # true physical mode, even where thesis Table 5 wrote "possible ...").
+        t_ana = thesis_ana_by_rr_idx[m_rr_prt.mode_index]
+        t_fe = thesis_fe[fe_key]
+
+        rows.append(
+            {
+                "mode_description": label,
+                "rr_rebuilt_hz": float(m_rr_reb.frequency_hz),
+                "rr_rebuilt_mode_index": int(m_rr_reb.mode_index),
+                "rr_rebuilt_se_bending_pct": float(100.0 * m_rr_reb.se_bending_fraction),
+                "rr_printed_hz": float(m_rr_prt.frequency_hz),
+                "rr_printed_mode_index": int(m_rr_prt.mode_index),
+                "rr_printed_se_bending_pct": float(100.0 * m_rr_prt.se_bending_fraction),
+                "beam_fe_hz": float(m_fe_con.frequency_hz),
+                "beam_fe_mode_index": int(m_fe_con.mode_index),
+                "beam_fe_lumped_hz": float(m_fe_lmp.frequency_hz),
+                "beam_fe_ke_bending_pct": float(100.0 * m_fe_con.ke_bending_fraction),
+                "beam_fe_se_bending_pct": float(100.0 * m_fe_con.se_bending_fraction),
+                "mystran_hz": mys_hz,
+                "mystran_mode_index": mys_mode_idx,
+                "thesis_analytical_hz": float(t_ana["hz"]),
+                "thesis_analytical_comment": t_ana["thesis_comment"],
+                "thesis_fe_hz": float(t_fe["hz"]),
+                "thesis_fe_label": t_fe["thesis_label"],
+                "diff_rr_printed_vs_thesis_ana_pct": _pct_diff(m_rr_prt.frequency_hz, t_ana["hz"]),
+                "diff_rr_rebuilt_vs_thesis_ana_pct": _pct_diff(m_rr_reb.frequency_hz, t_ana["hz"]),
+                "diff_beam_fe_vs_thesis_fe_pct": _pct_diff(m_fe_con.frequency_hz, t_fe["hz"]),
+                "diff_mystran_vs_beam_fe_lumped_pct": _pct_diff(mys_hz, m_fe_lmp.frequency_hz),
+                "diff_mystran_vs_beam_fe_consistent_pct": _pct_diff(mys_hz, m_fe_con.frequency_hz),
+                "rr_rebuilt_ge_beam_fe": bool(m_rr_reb.frequency_hz >= m_fe_con.frequency_hz),
+            }
+        )
+    return rows
+
+
+COMPARISON_CSV_COLUMNS = (
+    "mode",
+    "rr_rebuilt_baseline_hz",
+    "beam_fe_converged_hz",
+    "mystran_hz",
+    "thesis_analytical_hz",
+    "thesis_analytical_comment",
+    "pct_diff_rr_rebuilt_vs_thesis_analytical",
+    "thesis_fe_nastran_hz",
+    "pct_diff_beam_fe_vs_thesis_fe",
+    "rr_printed_diagnostic_hz",
+    "pct_diff_rr_printed_vs_thesis_analytical",
+)
+
+COMPARISON_MD_HEADERS = (
+    "Mode",
+    "RR rebuilt (baseline, Hz)",
+    "Beam FE converged (Hz)",
+    "MYSTRAN (Hz)",
+    "Thesis analytical (Hz, p.13)",
+    "% diff RR rebuilt vs thesis analytical",
+    "Thesis FE Nastran (Hz, p.13)",
+    "% diff beam FE vs thesis FE",
+    "RR printed matrices (diagnostic, Hz)",
+    "% diff RR printed vs thesis analytical",
+)
+
+
+def _write_comparison_csv(rows: list[dict], path: Path) -> None:
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=COMPARISON_CSV_COLUMNS)
+        writer.writeheader()
+        for r in rows:
+            writer.writerow(
+                {
+                    "mode": r["mode_description"],
+                    "rr_rebuilt_baseline_hz": r["rr_rebuilt_hz"],
+                    "beam_fe_converged_hz": r["beam_fe_hz"],
+                    "mystran_hz": r["mystran_hz"],
+                    "thesis_analytical_hz": r["thesis_analytical_hz"],
+                    "thesis_analytical_comment": r["thesis_analytical_comment"],
+                    "pct_diff_rr_rebuilt_vs_thesis_analytical": r["diff_rr_rebuilt_vs_thesis_ana_pct"],
+                    "thesis_fe_nastran_hz": r["thesis_fe_hz"],
+                    "pct_diff_beam_fe_vs_thesis_fe": r["diff_beam_fe_vs_thesis_fe_pct"],
+                    "rr_printed_diagnostic_hz": r["rr_printed_hz"],
+                    "pct_diff_rr_printed_vs_thesis_analytical": r["diff_rr_printed_vs_thesis_ana_pct"],
+                }
+            )
+
+
+def _fmt_md(val: float | None, digits: int = 2, signed_pct: bool = False) -> str:
+    if val is None:
+        return "not run"
+    if signed_pct:
+        return f"{val:+.{digits}f}%"
+    return f"{val:.{digits}f}"
+
+
+def _write_comparison_md(rows: list[dict], path: Path) -> None:
+    headers = list(COMPARISON_MD_HEADERS)
+    aligns = ["---", "---:", "---:", "---:", "---", "---:", "---:", "---:", "---:", "---:"]
+    lines = [
+        "| " + " | ".join(headers) + " |",
+        "| " + " | ".join(aligns) + " |",
+    ]
+    for r in rows:
+        t_ana_cell = f"{r['thesis_analytical_hz']:.1f} ({r['thesis_analytical_comment']})"
+        vals = [
+            r["mode_description"],
+            _fmt_md(r["rr_rebuilt_hz"], 2),
+            _fmt_md(r["beam_fe_hz"], 2),
+            _fmt_md(r["mystran_hz"], 2),
+            t_ana_cell,
+            _fmt_md(r["diff_rr_rebuilt_vs_thesis_ana_pct"], 1, signed_pct=True),
+            _fmt_md(r["thesis_fe_hz"], 1),
+            _fmt_md(r["diff_beam_fe_vs_thesis_fe_pct"], 1, signed_pct=True),
+            _fmt_md(r["rr_printed_hz"], 2),
+            _fmt_md(r["diff_rr_printed_vs_thesis_ana_pct"], 1, signed_pct=True),
+        ]
+        lines.append("| " + " | ".join(vals) + " |")
+    lines.append("")
+    lines.append(
+        "Note: Corrected physics (`RR rebuilt` from App. B, p.23) is the baseline, with "
+        "`Beam FE converged` and `MYSTRAN` as higher-fidelity checks. `RR printed matrices` "
+        "(thesis p.24) is a diagnostic check only. Thesis Table 5 (p.13) numbers are rough, "
+        "plausible reference values, not ground truth; `% diff = (model - thesis) / thesis * 100`. "
+        "Modes are paired by physical type and order from eigenvector energy "
+        "(1st torsion < 1st bending < 2nd torsion < 2nd bending), with each thesis analytical "
+        "value matched to its printed-matrix eigenvalue index (thesis wording in parentheses)."
+    )
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _plot_mode_shapes_fe(fe_res: BeamFEResult, out_path: Path) -> None:
+    """Plot normalized w(y) and theta(y) for the 4 paired Beam FE modes."""
+    fig, axes = plt.subplots(2, 2, figsize=(9.2, 6.2), sharex=True, constrained_layout=True)
+    y = fe_res.y_nodes
+    c_half = 0.5 * WING_GEOMETRY["chord_c"]
+
+    ordered_labels = ("1st torsion", "1st bending", "2nd torsion", "2nd bending")
+    for ax, label in zip(axes.flat, ordered_labels):
+        m = fe_res.mode_by_label(label)
+        # Keep relative amplitude meaningful by scaling to peak vertical motion across chord
+        tip_scale = max(
+            float(np.max(np.abs(m.w))),
+            float(np.max(np.abs(c_half * m.theta))),
+            1e-12,
+        )
+        w_rel = m.w / tip_scale
+        th_rel = (c_half * m.theta) / tip_scale
+
+        ax.plot(y, w_rel, color="#1f4e79", lw=2.0, label="Bending w(y)")
+        ax.plot(y, th_rel, color="#c0392b", lw=1.8, ls="--", label="Twist (c/2) theta(y)")
+        ax.axhline(0.0, color="#888888", lw=0.7)
+        for xb in (0.5, 1.0):
+            ax.axvline(xb, color="#bbbbbb", lw=0.8, ls=":")
+        ax.axvline(ACTUATOR_MASS_POINT["y_m"], color="#2e7d32", lw=0.9, ls="-.", alpha=0.8)
+
+        ax.set_title(
+            f"{label.capitalize()} (FE mode {m.mode_index}, {m.frequency_hz:.2f} Hz, "
+            f"Ub/U={100*m.se_bending_fraction:.0f}%)",
+            fontsize=9.5,
+        )
+        ax.set_ylim(-1.15, 1.15)
+        ax.grid(True, alpha=0.25)
+        if label == "1st torsion":
+            ax.legend(loc="lower left", fontsize=8, frameon=True)
+
+    for ax in axes[1, :]:
+        ax.set_xlabel("Spanwise coordinate y (m)")
+    for ax in axes[:, 0]:
+        ax.set_ylabel("Normalized displacement")
+
+    fig.suptitle(
+        f"Beam FE Mode Shapes (N={fe_res.n_elements} elements, consistent mass)\n"
+        "Dotted vertical lines: section boundaries (0.5, 1.0 m); dash-dot: actuator (0.75 m)",
+        fontsize=10.5,
+    )
+    fig.savefig(out_path, dpi=200)
+    plt.close(fig)
+
+
+def _plot_mode_shapes_rr(
+    rr_rebuilt: RayleighRitzResult,
+    fe_res: BeamFEResult,
+    out_path: Path,
+) -> None:
+    """Plot the 4 Rayleigh-Ritz rebuilt mode shapes overlaid with converged Beam FE."""
+    fig, axes = plt.subplots(2, 2, figsize=(9.2, 6.2), sharex=True, constrained_layout=True)
+    y = fe_res.y_nodes
+    c_half = 0.5 * WING_GEOMETRY["chord_c"]
+
+    ordered_labels = ("1st torsion", "1st bending", "2nd torsion", "2nd bending")
+    for ax, label in zip(axes.flat, ordered_labels):
+        m_rr = rr_rebuilt.mode_by_label(label)
+        m_fe = fe_res.mode_by_label(label)
+        w_rr, th_rr = rr_rebuilt.evaluate_mode_shape(m_rr.mode_index, y)
+
+        # Align RR sign to FE dominant field
+        dom_rr = w_rr if m_rr.dominant_type == "bending" else th_rr
+        dom_fe = m_fe.w if m_fe.dominant_type == "bending" else m_fe.theta
+        if float(np.dot(dom_rr, dom_fe)) < 0.0:
+            w_rr, th_rr = -w_rr, -th_rr
+
+        rr_scale = max(float(np.max(np.abs(w_rr))), float(np.max(np.abs(c_half * th_rr))), 1e-12)
+        fe_scale = max(float(np.max(np.abs(m_fe.w))), float(np.max(np.abs(c_half * m_fe.theta))), 1e-12)
+
+        ax.plot(y, w_rr / rr_scale, color="#1f4e79", lw=2.0, label="RR w(y)")
+        ax.plot(y, (c_half * th_rr) / rr_scale, color="#c0392b", lw=1.8, ls="--", label="RR (c/2) theta(y)")
+        ax.plot(y, m_fe.w / fe_scale, color="#6baed6", lw=1.3, ls=":", label="FE w(y)")
+        ax.plot(y, (c_half * m_fe.theta) / fe_scale, color="#f1948a", lw=1.3, ls="-.", label="FE (c/2) theta(y)")
+        ax.axhline(0.0, color="#888888", lw=0.7)
+
+        ax.set_title(
+            f"{label.capitalize()}: RR {m_rr.frequency_hz:.2f} Hz vs FE {m_fe.frequency_hz:.2f} Hz",
+            fontsize=9.5,
+        )
+        ax.set_ylim(-1.15, 1.15)
+        ax.grid(True, alpha=0.25)
+        if label == "1st torsion":
+            ax.legend(loc="lower left", fontsize=7.5, ncol=2, frameon=True)
+
+    for ax in axes[1, :]:
+        ax.set_xlabel("Spanwise coordinate y (m)")
+    for ax in axes[:, 0]:
+        ax.set_ylabel("Normalized displacement")
+
+    fig.suptitle("Rayleigh-Ritz (4-mode, rebuilt) vs Converged Beam FE Mode Shapes", fontsize=10.5)
+    fig.savefig(out_path, dpi=200)
+    plt.close(fig)
+
+
+def _plot_mesh_convergence(conv: dict, out_path: Path) -> None:
+    """Plot Beam FE mesh convergence (frequency and relative error vs finest mesh)."""
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.4, 4.0), constrained_layout=True)
+    meshes = [r["n_elements"] for r in conv["records"]]
+    colors = {
+        "1st torsion": "#c0392b",
+        "1st bending": "#1f4e79",
+        "2nd torsion": "#e67e22",
+        "2nd bending": "#2e7d32",
+    }
+    markers = {
+        "1st torsion": "o",
+        "1st bending": "s",
+        "2nd torsion": "^",
+        "2nd bending": "D",
+    }
+
+    for label in ("1st torsion", "1st bending", "2nd torsion", "2nd bending"):
+        freqs = [r["paired_hz"][label] for r in conv["records"]]
+        ax1.plot(meshes, freqs, marker=markers[label], color=colors[label], lw=1.7, label=label)
+
+        errs = [abs(r["rel_diff_vs_finest_pct"][label]) for r in conv["records"][:-1]]
+        errs_safe = [max(e, 1e-6) for e in errs]
+        ax2.loglog(meshes[:-1], errs_safe, marker=markers[label], color=colors[label], lw=1.7, label=label)
+
+    ax1.axvline(CHOSEN_N_ELEMENTS, color="#555555", ls="--", lw=1.0, label=f"Chosen N={CHOSEN_N_ELEMENTS}")
+    ax1.set_xscale("log", base=2)
+    ax1.set_xticks(meshes)
+    ax1.set_xticklabels([str(m) for m in meshes])
+    ax1.set_xlabel("Total beam elements N")
+    ax1.set_ylabel("Natural frequency (Hz)")
+    ax1.set_title("Frequency vs Mesh Refinement")
+    ax1.grid(True, which="both", alpha=0.25)
+    ax1.legend(fontsize=8, loc="best")
+
+    finest_n = conv["finest_n_elements"]
+    ax2.axhline(0.1, color="#333333", ls="--", lw=1.0, label="0.1% threshold")
+    ax2.axvline(CHOSEN_N_ELEMENTS, color="#555555", ls=":", lw=1.0)
+    ax2.set_xticks(meshes[:-1])
+    ax2.set_xticklabels([str(m) for m in meshes[:-1]])
+    ax2.set_xlabel("Total beam elements N")
+    ax2.set_ylabel(f"|f(N) - f({finest_n})| / f({finest_n})  (%)")
+    ax2.set_title(f"Relative Change vs Finest Mesh (N={finest_n})")
+    ax2.grid(True, which="both", alpha=0.25)
+    ax2.legend(fontsize=8, loc="lower left")
+
+    fig.suptitle("Beam FE (Consistent Mass) Mesh Convergence", fontsize=10.5)
+    fig.savefig(out_path, dpi=200)
+    plt.close(fig)
+
+
+def _plot_method_comparison(rows: list[dict], out_path: Path) -> None:
+    """Grouped bar chart comparing natural frequencies across all methods."""
+    fig, ax = plt.subplots(figsize=(9.6, 4.5), constrained_layout=True)
+
+    labels = [r["mode_description"] for r in rows]
+    series = [
+        ("RR rebuilt (baseline)", [r["rr_rebuilt_hz"] for r in rows], "#1f4e79"),
+        (f"Beam FE converged (N={CHOSEN_N_ELEMENTS})", [r["beam_fe_hz"] for r in rows], "#2e7d32"),
+    ]
+    if all(r["mystran_hz"] is not None for r in rows):
+        series.append(("MYSTRAN SOL 103", [r["mystran_hz"] for r in rows], "#8bc34a"))
+    series.append(("Thesis analytical (p.13)", [r["thesis_analytical_hz"] for r in rows], "#e67e22"))
+    series.append(("Thesis FE Nastran (p.13)", [r["thesis_fe_hz"] for r in rows], "#c0392b"))
+    series.append(("RR printed (diagnostic, p.24)", [r["rr_printed_hz"] for r in rows], "#7f8c8d"))
+
+    x = np.arange(len(labels))
+    width = 0.82 / len(series)
+    for idx, (name, vals, color) in enumerate(series):
+        offset = (idx - 0.5 * (len(series) - 1)) * width
+        bars = ax.bar(x + offset, vals, width=width, label=name, color=color, edgecolor="white", lw=0.4)
+        for bar, v in zip(bars, vals):
+            ax.text(
+                bar.get_x() + bar.get_width() / 2.0,
+                v + 4.0,
+                f"{v:.1f}",
+                ha="center",
+                va="bottom",
+                fontsize=6.5,
+                rotation=90,
+            )
+
+    ax.set_xticks(x)
+    ax.set_xticklabels([lbl.capitalize() for lbl in labels], fontsize=9.5)
+    ax.set_ylabel("Natural frequency (Hz)")
+    ax.set_ylim(0, max(r["thesis_analytical_hz"] for r in rows) * 1.30)
+    ax.set_title("Modal Frequency Comparison: Corrected-Physics Baseline vs Thesis Reference Values")
+    ax.grid(True, axis="y", alpha=0.25)
+    ax.legend(ncol=3, fontsize=7.8, loc="upper left", frameon=True)
+
+    fig.savefig(out_path, dpi=200)
+    plt.close(fig)
+
+
+def run_all() -> dict:
+    """Execute all Stage 01 computations, write JSON/CSV/MD results and PNG figures."""
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+
+    rr_rebuilt = solve_rayleigh_ritz_rebuilt()
+    rr_printed = solve_rayleigh_ritz_printed()
+    k_cmp = compare_matrices(rr_rebuilt.K, rr_printed.K, scale=1.0e4, decimals=4)
+    m_cmp = compare_matrices(rr_rebuilt.M, rr_printed.M, scale=1.0, decimals=4)
+    m11_breakdown = compute_m11_breakdown()
+    m33_breakdown = compute_m33_breakdown()
+    rho_a_scaling_diag = compute_implied_rho_a_scaling_diagnostic(
+        m11_breakdown=m11_breakdown,
+        m33_breakdown=m33_breakdown,
+    )
+
+    fe_consistent = solve_beam_fe(n_elements=CHOSEN_N_ELEMENTS, mass_formulation="consistent", n_modes=10)
+    fe_lumped = solve_beam_fe(n_elements=CHOSEN_N_ELEMENTS, mass_formulation="lumped", n_modes=10)
+    mystran_res = run_mystran_modal(work_dir=OUT_DIR, n_elements=CHOSEN_N_ELEMENTS, n_modes=10)
+
+    uniform_val = _run_uniform_analytical_validation(n_elements=CHOSEN_N_ELEMENTS)
+    convergence = _run_mesh_convergence()
+    comparison_rows = _build_comparison_rows(
+        rr_rebuilt=rr_rebuilt,
+        rr_printed=rr_printed,
+        fe_consistent=fe_consistent,
+        fe_lumped=fe_lumped,
+        mystran_res=mystran_res,
+    )
+
+    # Full spectrum for Beam FE (consistent & lumped) and MYSTRAN (first 8 modes)
+    spectrum_rows = []
+    for k in range(8):
+        m_c = fe_consistent.modes[k]
+        m_l = fe_lumped.modes[k]
+        mys_f = float(mystran_res.modes[k].frequency_hz) if mystran_res.status == "ok" and k < len(mystran_res.modes) else None
+        spectrum_rows.append(
+            {
+                "mode_index": k + 1,
+                "mode_label": m_c.mode_label,
+                "character": m_c.character,
+                "se_bending_pct": float(100.0 * m_c.se_bending_fraction),
+                "ke_bending_pct": float(100.0 * m_c.ke_bending_fraction),
+                "beam_fe_consistent_hz": float(m_c.frequency_hz),
+                "beam_fe_lumped_hz": float(m_l.frequency_hz),
+                "mystran_hz": mys_f,
+                "mystran_vs_fe_lumped_pct": _pct_diff(mys_f, m_l.frequency_hz),
+                "mystran_vs_fe_consistent_pct": _pct_diff(mys_f, m_c.frequency_hz),
+            }
+        )
+
+    mystran_max_vs_lumped = (
+        float(max(abs(r["mystran_vs_fe_lumped_pct"]) for r in spectrum_rows if r["mystran_vs_fe_lumped_pct"] is not None))
+        if mystran_res.status == "ok"
+        else None
+    )
+    mystran_max_vs_consistent_paired = (
+        float(max(abs(r["diff_mystran_vs_beam_fe_consistent_pct"]) for r in comparison_rows if r["diff_mystran_vs_beam_fe_consistent_pct"] is not None))
+        if mystran_res.status == "ok"
+        else None
+    )
+
+    validation = {
+        "uniform_beam_vs_analytical": uniform_val,
+        "mesh_convergence": {
+            "chosen_n_elements": CHOSEN_N_ELEMENTS,
+            "finest_n_elements": CONVERGENCE_MESHES[-1],
+            "all_first_4_ascending_monotonic": convergence["all_first_4_ascending_monotonic"],
+            "all_monotonic": convergence["all_monotonic"],
+            "all_monotonic_from_n6": convergence["all_monotonic_from_n6"],
+            "chosen_vs_finest_pct": convergence["chosen_vs_finest_pct"],
+            "max_chosen_vs_finest_pct": convergence["max_chosen_vs_finest_pct"],
+        },
+        "rayleigh_ritz_matrices": {
+            "K_rebuilt_vs_printed": k_cmp,
+            "M_rebuilt_vs_printed": m_cmp,
+            "M_rebuilt_spd": bool(np.all(np.linalg.eigvalsh(rr_rebuilt.M) > 0.0)),
+            "M_printed_spd": bool(np.all(np.linalg.eigvalsh(rr_printed.M) > 0.0)),
+            "M11_rebuilt": float(rr_rebuilt.M[0, 0]),
+            "M11_printed": float(rr_printed.M[0, 0]),
+            "M33_rebuilt": float(rr_rebuilt.M[2, 2]),
+            "M33_printed": float(rr_printed.M[2, 2]),
+            "m11_breakdown": m11_breakdown,
+            "m33_breakdown": m33_breakdown,
+            "implied_rho_a_scaling_diagnostic": rho_a_scaling_diag,
+        },
+        "cross_method": {
+            "mystran_status": mystran_res.status,
+            "mystran_reason": mystran_res.reason,
+            "mystran_root_max_disp": mystran_res.root_max_disp,
+            "mystran_max_diff_vs_fe_lumped_pct": mystran_max_vs_lumped,
+            "mystran_max_diff_vs_fe_consistent_paired_pct": mystran_max_vs_consistent_paired,
+            "rr_upper_bound_all_paired": all(r["rr_rebuilt_ge_beam_fe"] for r in comparison_rows),
+        },
+    }
+
+    summary = {
+        "inputs": {
+            "geometry": WING_GEOMETRY,
+            "sections": [
+                {
+                    "name": s.name,
+                    "y_start": s.y_start,
+                    "y_end": s.y_end,
+                    "ei": s.ei,
+                    "gj": s.gj,
+                    "xf": s.xf,
+                    "rho_a": s.rho_a,
+                    "page_ref": s.page_ref,
+                }
+                for s in WING_SECTIONS
+            ],
+            "actuator": ACTUATOR_MASS_POINT,
+            "thesis_fe_model": THESIS_FE_MODEL_SUMMARY,
+        },
+        "rayleigh_ritz": {
+            "rebuilt": {
+                "M": rr_rebuilt.M.tolist(),
+                "K": rr_rebuilt.K.tolist(),
+                "modes": [
+                    {
+                        "mode_index": m.mode_index,
+                        "mode_label": m.mode_label,
+                        "dominant_type": m.dominant_type,
+                        "character": m.character,
+                        "frequency_hz": float(m.frequency_hz),
+                        "se_bending_pct": float(100.0 * m.se_bending_fraction),
+                        "ke_bending_pct": float(100.0 * m.ke_bending_fraction),
+                        "eigenvector": m.eigenvector.tolist(),
+                    }
+                    for m in rr_rebuilt.modes
+                ],
+            },
+            "printed": {
+                "M": rr_printed.M.tolist(),
+                "K": rr_printed.K.tolist(),
+                "modes": [
+                    {
+                        "mode_index": m.mode_index,
+                        "mode_label": m.mode_label,
+                        "dominant_type": m.dominant_type,
+                        "character": m.character,
+                        "frequency_hz": float(m.frequency_hz),
+                        "se_bending_pct": float(100.0 * m.se_bending_fraction),
+                        "ke_bending_pct": float(100.0 * m.ke_bending_fraction),
+                        "eigenvector": m.eigenvector.tolist(),
+                    }
+                    for m in rr_printed.modes
+                ],
+            },
+            "K_printed_raw_page_ref": PRINTED_MATRICES["page_ref"],
+        },
+        "beam_fe": {
+            "chosen_n_elements": CHOSEN_N_ELEMENTS,
+            "spectrum_first_8": spectrum_rows,
+        },
+        "mystran": {
+            "available": mystran_res.available,
+            "status": mystran_res.status,
+            "reason": mystran_res.reason,
+            "n_elements": mystran_res.n_elements,
+            "root_max_disp": mystran_res.root_max_disp,
+        },
+        "comparison_table": comparison_rows,
+        "validation": validation,
+        "convergence": convergence,
+        "assumptions": [
+            "Spanwise section boundaries are taken as 0-0.5 m (inner), 0.5-1.0 m (middle), and 1.0-1.5 m (outer) per thesis Eq. 6 (p.8).",
+            "Sectional mass density rhoA is distributed uniformly over chord x in [0, c], with the control surface modelled massless (thesis p.8).",
+            "Actuator mass mA = 0.38 kg is treated as a rigid point mass at (xA, yA) = (0.30, 0.75) m referenced to the middle-section flexural axis xf_m = 0.184 m (thesis p.23).",
+            "Consistent with thesis Eq. 4-7, the bending deflection w(y) is treated as continuous along the local flexural axis despite the piecewise step in xf between sections (0.149 -> 0.184 -> 0.171 m).",
+            "Euler-Bernoulli bending (zero transverse shear) and St-Venant uniform torsion (no warping restraint) are used in both beam_fe and the MYSTRAN CBAR deck.",
+            "In MYSTRAN SOL 103, DOFs 1, 2, and 6 (in-plane chordwise translation, axial translation, and in-plane rotation) are constrained on all grids so the 3-D CBAR model matches the 1-D bending-torsion formulation with lumped CONM2 mass.",
+        ],
+    }
+
+    (RESULTS_DIR / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    (RESULTS_DIR / "convergence.json").write_text(json.dumps(convergence, indent=2) + "\n", encoding="utf-8")
+    (RESULTS_DIR / "validation.json").write_text(json.dumps(validation, indent=2) + "\n", encoding="utf-8")
+    _write_comparison_csv(comparison_rows, RESULTS_DIR / "comparison.csv")
+    _write_comparison_md(comparison_rows, RESULTS_DIR / "comparison.md")
+
+    _plot_mode_shapes_fe(fe_consistent, FIGURES_DIR / "mode_shapes_fe.png")
+    _plot_mode_shapes_rr(rr_rebuilt, fe_consistent, FIGURES_DIR / "mode_shapes_rr.png")
+    _plot_mesh_convergence(convergence, FIGURES_DIR / "mesh_convergence.png")
+    _plot_method_comparison(comparison_rows, FIGURES_DIR / "method_comparison.png")
+
+    return summary
+
+
+def main() -> None:
+    summary = run_all()
+    print(f"Stage 01 complete. Results written to {RESULTS_DIR}")
+    print(f"MYSTRAN status: {summary['mystran']['status']}")
+    print((RESULTS_DIR / "comparison.md").read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    main()

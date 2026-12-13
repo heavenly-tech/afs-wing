@@ -1,0 +1,197 @@
+{
+  "meshes": [
+    3,
+    6,
+    12,
+    24,
+    48,
+    96,
+    192
+  ],
+  "chosen_n_elements": 96,
+  "finest_n_elements": 192,
+  "records": [
+    {
+      "n_elements": 3,
+      "elements_per_section": 1,
+      "first_4_ascending_hz": [
+        15.334170350405019,
+        42.68077135939418,
+        72.19859690685638,
+        136.27871804115088
+      ],
+      "paired_hz": {
+        "1st bending": 42.68077135939418,
+        "1st torsion": 15.334170350405019,
+        "2nd bending": 219.06254442802614,
+        "2nd torsion": 72.19859690685638
+      },
+      "rel_diff_vs_finest_pct": {
+        "1st bending": 0.3450899111539834,
+        "1st torsion": 2.36405413945326,
+        "2nd bending": -2.8588270178289306,
+        "2nd torsion": 14.997112414927805
+      }
+    },
+    {
+      "n_elements": 6,
+      "elements_per_section": 2,
+      "first_4_ascending_hz": [
+        14.99063319140981,
+        42.63086404432637,
+        63.65678493301726,
+        108.5965217228778
+      ],
+      "paired_hz": {
+        "1st bending": 42.63086404432637,
+        "1st torsion": 14.99063319140981,
+        "2nd bending": 242.4744909997671,
+        "2nd torsion": 63.65678493301726
+      },
+      "rel_diff_vs_finest_pct": {
+        "1st bending": 0.2277547773642565,
+        "1st torsion": 0.07075391265809143,
+        "2nd bending": 7.5229749360968565,
+        "2nd torsion": 1.391810458021352
+      }
+    },
+    {
+      "n_elements": 12,
+      "elements_per_section": 4,
+      "first_4_ascending_hz": [
+        14.982685869550405,
+        42.55827683900083,
+        63.01017741774379,
+        104.77848502509835
+      ],
+      "paired_hz": {
+        "1st bending": 42.55827683900083,
+        "1st torsion": 14.982685869550405,
+        "2nd bending": 232.85125160454817,
+        "2nd torsion": 63.01017741774379
+      },
+      "rel_diff_vs_finest_pct": {
+        "1st bending": 0.05709784186846601,
+        "1st torsion": 0.017701150983361086,
+        "2nd bending": 3.255642219859996,
+        "2nd torsion": 0.3619012865429892
+      }
+    },
+    {
+      "n_elements": 24,
+      "elements_per_section": 8,
+      "first_4_ascending_hz": [
+        14.980691483174246,
+        42.54000206913805,
+        62.83964548423164,
+        103.74231210367164
+      ],
+      "paired_hz": {
+        "1st bending": 42.54000206913805,
+        "1st torsion": 14.980691483174246,
+        "2nd bending": 227.5265990093797,
+        "2nd torsion": 62.83964548423164
+      },
+      "rel_diff_vs_finest_pct": {
+        "1st bending": 0.01413274619234993,
+        "1st torsion": 0.004387520684557834,
+        "2nd bending": 0.8944763703180284,
+        "2nd torsion": 0.09027994251975724
+      }
+    },
+    {
+      "n_elements": 48,
+      "elements_per_section": 16,
+      "first_4_ascending_hz": [
+        14.980192559642,
+        42.53542462939566,
+        62.79649113154863,
+        103.47958956857464
+      ],
+      "paired_hz": {
+        "1st bending": 42.53542462939566,
+        "1st torsion": 14.980192559642,
+        "2nd bending": 226.00217790236627,
+        "2nd torsion": 62.79649113154863
+      },
+      "rel_diff_vs_finest_pct": {
+        "1st bending": 0.0033709068936952453,
+        "1st torsion": 0.0010569306168020233,
+        "2nd bending": 0.21848652987901748,
+        "2nd torsion": 0.021544175354032774
+      }
+    },
+    {
+      "n_elements": 96,
+      "elements_per_section": 32,
+      "first_4_ascending_hz": [
+        14.980069039939153,
+        42.53428002950205,
+        62.785670331999285,
+        103.41369836228999
+      ],
+      "paired_hz": {
+        "1st bending": 42.53428002950205,
+        "1st torsion": 14.980069039939153,
+        "2nd bending": 225.60863785552212,
+        "2nd torsion": 62.785670331999285
+      },
+      "rel_diff_vs_finest_pct": {
+        "1st bending": 0.0006798829131338673,
+        "1st torsion": 0.0002323683965756787,
+        "2nd bending": 0.0439749908766953,
+        "2nd torsion": 0.004308927641386068
+      }
+    },
+    {
+      "n_elements": 192,
+      "elements_per_section": 64,
+      "first_4_ascending_hz": [
+        14.980034231073803,
+        42.533990848166,
+        62.782965059463756,
+        103.39723392958946
+      ],
+      "paired_hz": {
+        "1st bending": 42.533990848166,
+        "1st torsion": 14.980034231073803,
+        "2nd bending": 225.50947008662544,
+        "2nd torsion": 62.782965059463756
+      },
+      "rel_diff_vs_finest_pct": {
+        "1st bending": 0.0,
+        "1st torsion": 0.0,
+        "2nd bending": 0.0,
+        "2nd torsion": 0.0
+      }
+    }
+  ],
+  "monotonic_first_4_ascending": [
+    true,
+    true,
+    true,
+    true
+  ],
+  "all_first_4_ascending_monotonic": true,
+  "monotonic_decreasing": {
+    "1st bending": true,
+    "1st torsion": true,
+    "2nd bending": false,
+    "2nd torsion": true
+  },
+  "monotonic_decreasing_from_n6": {
+    "1st bending": true,
+    "1st torsion": true,
+    "2nd bending": true,
+    "2nd torsion": true
+  },
+  "all_monotonic": false,
+  "all_monotonic_from_n6": true,
+  "chosen_vs_finest_pct": {
+    "1st bending": 0.0006798829131338673,
+    "1st torsion": 0.0002323683965756787,
+    "2nd bending": 0.0439749908766953,
+    "2nd torsion": 0.004308927641386068
+  },
+  "max_chosen_vs_finest_pct": 0.0439749908766953
+}

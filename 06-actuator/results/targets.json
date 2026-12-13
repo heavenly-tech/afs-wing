@@ -1,0 +1,40 @@
+{
+  "stage": "06-actuator",
+  "status": "not_reproduced",
+  "targets": {
+    "type": "Piezoelectric stack trailing-edge actuator",
+    "gamma_max_deg": 0.5,
+    "a_t_max_mm": 0.5,
+    "delta_max_deg": 20.0,
+    "b_t_mm": 1.737,
+    "g_chord_fraction": 0.3,
+    "kinematics_formula": "delta = arctan(a_t / b_t)",
+    "kinematics_ref": "thesis p.5",
+    "stack_mass_kg": 0.033,
+    "actuator_total_mass_kg": 0.38,
+    "missing_data": "No stack voltage, blocked force, stiffness, or bandwidth data are reported in the thesis.",
+    "page_ref": "thesis p.5, p.11-12 (Tables 3-4)"
+  },
+  "actuator_location": {
+    "mass_kg": 0.38,
+    "x_m": 0.3,
+    "y_m": 0.75,
+    "section": "middle",
+    "page_ref": "thesis p.12, p.23"
+  },
+  "kinematic_consistency_check": {
+    "formula": "delta = arctan(a_t / b_t)",
+    "a_t_max_mm": 0.5,
+    "b_t_mm": 1.737,
+    "baseline_delta_max_deg": 16.058602704540206,
+    "tabulated_delta_max_deg": 20.0,
+    "computed_delta_max_deg": 16.058602704540206,
+    "discrepancy_deg": -3.941397295459794,
+    "discrepancy_pct": -19.70698647729897,
+    "b_t_required_for_tabulated_delta_mm": 1.3737387097273113,
+    "a_t_required_for_tabulated_delta_mm": 0.6322162969203935,
+    "is_consistent": false,
+    "baseline_policy": "Stage 05 uses the computed 16.1 deg (arctan(a_t / b_t)) as the corrected-physics baseline; the thesis Table 3 value (20 deg, p.11) is kept as a thesis comparison value only.",
+    "inconsistency_note": "Thesis Table 3 (p.11) lists a_t,max = +/-0.5 mm, b_t = 1.737 mm, and delta_max = +/-20 deg, but from right-triangle horn kinematics delta = arctan(a_t / b_t) = arctan(0.5 / 1.737) = 16.1 deg rather than 20 deg (achieving 20 deg at a_t = 0.5 mm requires b_t = 1.374 mm). Stage 05 adopts 16.1 deg as baseline and keeps 20 deg as the thesis comparison value."
+  }
+}
