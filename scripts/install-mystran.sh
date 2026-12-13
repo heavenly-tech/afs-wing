@@ -24,7 +24,8 @@ cmake -S "${WORK_DIR}/MYSTRANSolver" -B "${WORK_DIR}/build" \
     -DCMAKE_INSTALL_PREFIX="${PREFIX}"
 
 echo "Building MYSTRAN..."
-cmake --build "${WORK_DIR}/build" -j "$(nproc 2>/dev/null || echo 2)"
+JOBS="${CMAKE_BUILD_PARALLEL_LEVEL:-2}"
+cmake --build "${WORK_DIR}/build" -j "${JOBS}"
 
 echo "Installing MYSTRAN to ${PREFIX}/bin/mystran..."
 mkdir -p "${PREFIX}/bin"
