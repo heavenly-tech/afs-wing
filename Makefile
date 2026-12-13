@@ -6,9 +6,11 @@ PDF_DIR := build/pdfs
 STAGES := 00-cad 01-structure 02-analytical 03-aero 04-flutter 05-control 06-actuator
 PDFS := $(addprefix $(PDF_DIR)/,$(addsuffix .pdf,$(STAGES)))
 
-.PHONY: all test results pdfs clean
+.PHONY: all test results pdfs pdf clean
 
 all: test pdfs
+
+pdf: pdfs
 
 test:
 	$(PYTHON) -m pytest

@@ -8,6 +8,8 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+.ci-cache/
+.woodpecker-path.env
 
 # Compiled PDF outputs
 *.pdf

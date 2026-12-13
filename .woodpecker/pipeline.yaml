@@ -1,0 +1,26 @@
+# Woodpecker CI for heavenly-tech/afs-wing (linux/arm64, host: macmini).
+# Untrusted repo: no privileged steps, no host volumes, no secrets, default bridge networking.
+
+when:
+  - event: [push, pull_request]
+
+labels:
+  host: macmini
+
+steps:
+  - name: test-and-results
+    image: python:3.12-slim
+    commands:
+      - apt-get update
+      - DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gfortran g++ cmake git ca-certificates
+      - rm -rf /var/lib/apt/lists/*
+      - pip install --no-cache-dir -r requirements.txt
+      - bash scripts/ensure-mystran.sh
+      - set -a && . ./.woodpecker-path.env && set +a
+      - make test
+      - make results
+
+  - name: pdfs
+    image: typst/typst:latest
+    commands:
+      - bash scripts/ci-compile-pdfs.sh
