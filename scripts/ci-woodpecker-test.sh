@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends \
+  gfortran \
+  g++ \
+  cmake \
+  git \
+  ca-certificates \
+  libfreetype6 \
+  libpng16-16
+rm -rf /var/lib/apt/lists/*
+
+python -m pip install --no-cache-dir --upgrade pip
+python -m pip install --no-cache-dir -r requirements.txt
+
+# shellcheck source=/dev/null
+source "${ROOT}/scripts/ensure-mystran.sh"
+
+make test
+make results

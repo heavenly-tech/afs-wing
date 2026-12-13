@@ -62,7 +62,7 @@ Design matrix (to be filled as each method is implemented):
 | MRAC / L1 | | |
 | NES (optional) | | |
 
-| **Report** | [`05-control/report.typ`](05-control/report.typ) → `build/pdfs/05-control.pdf` |
+**Report:** [`05-control/report.typ`](05-control/report.typ) → `build/pdfs/05-control.pdf`
 
 ### `06-actuator` — Actuator
 

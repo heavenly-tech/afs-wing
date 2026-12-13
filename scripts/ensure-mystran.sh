@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Populate PATH with a version-keyed MYSTRAN install (arm64-safe). Reuses
 # ${REPO_ROOT}/.ci-cache/ when the install script hash matches.
+# Intended to be sourced: source scripts/ensure-mystran.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
