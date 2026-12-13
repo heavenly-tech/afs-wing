@@ -22,6 +22,7 @@ results:
 	$(PYTHON) 04-flutter/targets.py
 	$(PYTHON) 05-control/targets.py
 	$(PYTHON) 06-actuator/targets.py
+	$(PYTHON) scripts/sync-readme-results.py
 
 $(PDF_DIR):
 	mkdir -p $(PDF_DIR)

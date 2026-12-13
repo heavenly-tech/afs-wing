@@ -1,6 +1,4 @@
-# Woodpecker CI for heavenly-tech/afs-wing (linux/arm64, host: macmini).
-# Untrusted repo: no privileged steps, no host volumes, no secrets, default bridge networking.
-
+# PR + branch CI (no secrets). Untrusted: no privileged, host network, or volumes.
 when:
   - event: [push, pull_request]
 
@@ -8,12 +6,8 @@ labels:
   host: macmini
 
 steps:
-  - name: test-and-results
+  - name: test-results-pdfs
     image: python:3.12-slim
     commands:
       - bash scripts/ci-woodpecker-test.sh
-
-  - name: pdfs
-    image: typst/typst:latest
-    commands:
-      - bash scripts/ci-compile-pdfs.sh
+      - ls -la build/pdfs/
