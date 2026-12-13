@@ -7,8 +7,10 @@ cd "$ROOT"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y --no-install-recommends \
+  make \
   gfortran \
   g++ \
+  gcc \
   cmake \
   git \
   ca-certificates \
