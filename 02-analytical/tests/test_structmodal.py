@@ -26,6 +26,7 @@ from analytical.rayleigh_ritz import (
     compute_implied_rho_a_scaling_diagnostic,
     compute_m11_breakdown,
     compute_m33_breakdown,
+    solve_rayleigh_ritz,
     solve_rayleigh_ritz_printed,
     solve_rayleigh_ritz_rebuilt,
 )
@@ -127,13 +128,43 @@ def test_rayleigh_ritz_k_matches_printed_within_rounding() -> None:
     assert M_printed[2, 2] == pytest.approx(m33["printed_p24"], rel=1e-12)
 
 
+# Frozen regression snapshots from an accepted pipeline run (solver code outputs, not thesis).
+_RR_REBUILT_HZ_SNAPSHOT = np.array(
+    [15.382108149585333, 43.58523315478388, 80.07668618704335, 347.1604207537768]
+)
+_RR_PRINTED_HZ_SNAPSHOT = np.array(
+    [17.167765408284005, 48.61317242339886, 81.9815398684995, 322.1889848133128]
+)
+_M11_REBUILT_PIN = 0.07277592592592592
+_M33_REBUILT_PIN = 0.003806885351851851
+
+
 def test_rayleigh_ritz_printed_and_rebuilt_frequencies_snapshot() -> None:
-    """Printed vs rebuilt RR spectra are distinct and ascend; RR bounds converged FE."""
+    """Printed vs rebuilt RR spectra (computed); regression pins are code outputs, not thesis."""
     rr_printed = solve_rayleigh_ritz_printed()
     rr_rebuilt = solve_rayleigh_ritz_rebuilt()
 
     f_prt = rr_printed.frequencies_hz
     f_reb = rr_rebuilt.frequencies_hz
+
+    M_rebuilt, K_rebuilt = build_rayleigh_ritz_matrices()
+    f_rebuilt_direct = solve_rayleigh_ritz(M_rebuilt, K_rebuilt, source="rebuilt_test").frequencies_hz
+    assert f_reb == pytest.approx(f_rebuilt_direct, rel=1e-12)
+
+    M_printed = np.array(PRINTED_MATRICES["M"], dtype=float)
+    K_printed = np.array(PRINTED_MATRICES["K_struct"], dtype=float)
+    f_printed_direct = solve_rayleigh_ritz(M_printed, K_printed, source="printed_test").frequencies_hz
+    assert f_prt == pytest.approx(f_printed_direct, rel=1e-12)
+
+    assert f_reb == pytest.approx(_RR_REBUILT_HZ_SNAPSHOT, rel=1e-6)
+    assert f_prt == pytest.approx(_RR_PRINTED_HZ_SNAPSHOT, rel=1e-6)
+
+    m11 = compute_m11_breakdown()
+    m33 = compute_m33_breakdown()
+    assert M_rebuilt[0, 0] == pytest.approx(m11["total_rebuilt"], rel=1e-12)
+    assert M_rebuilt[2, 2] == pytest.approx(m33["total_rebuilt"], rel=1e-12)
+    assert m11["total_rebuilt"] == pytest.approx(_M11_REBUILT_PIN, rel=1e-6)
+    assert m33["total_rebuilt"] == pytest.approx(_M33_REBUILT_PIN, rel=1e-6)
     assert len(f_prt) == 4 and len(f_reb) == 4
     assert np.all(np.diff(f_prt) > 0.0)
     assert np.all(np.diff(f_reb) > 0.0)

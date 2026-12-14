@@ -51,7 +51,7 @@ where $a_1(y) = a_"max" sqrt(1 - (y/b)^2)$ with $a_"max" = 2 pi$, $b_1 = e a_1$,
 = Method
 
 Planned implementation for Stage 03:
-1. Evaluate the spanwise aerodynamic integrals analytically or via high-order Gauss-Legendre quadrature over the three wing sections ($0$–$0.5$, $0.5$–$1.0$, $1.0$–$1.5$ m; thesis p.23) for the Stage 01 corrected-physics baseline (4-mode Rayleigh-Ritz rebuilt basis and converged 1-D Beam FE mode shapes).
+1. Evaluate the spanwise aerodynamic integrals analytically or via high-order Gauss-Legendre quadrature over the three wing sections ($0$–$0.5$, $0.5$–$1.0$, $1.0$–$1.5$ m; thesis p.23) for the Stage 01 RR baseline (4-mode Rayleigh-Ritz rebuilt basis and converged 1-D Beam FE mode shapes).
 2. Assemble generalized aerodynamic stiffness $B_"aero"$, damping $C_"aero"$, control input vector $g$, and gust input vector $h$ as functions of airspeed $U$ and air density $rho$.
 3. Verify sign conventions carefully on the $dot(z)/U$ plunge term and the $(x_f - x_"ac")$ moment arm, especially where $x_f$ varies by section.
 4. Export baseline matrices to JSON for direct consumption by Stage 03 (flutter) and Stage 04 (control).
@@ -65,7 +65,7 @@ Planned implementation for Stage 03:
 
 = Gaps and assumptions
 
-- Stage 03 builds on the Stage 01 corrected-physics structural baseline ($M_"rebuilt"$ and converged Beam FE); thesis-printed p.24 matrices serve only as a comparison reference.
+- Stage 03 builds on the Stage 01 RR baseline structural model ($M_"rebuilt"$ and converged Beam FE); thesis-printed p.24 matrices serve only as a comparison reference.
 - Wind-tunnel wall interference for the 5x7 ft tunnel is not modelled (thesis p.10).
 - Quasi-steady strip theory omits wake memory (Theodorsen lag) and 3-D tip-vortex induction beyond the prescribed elliptical $a_1(y)$ factor.
 - The printed aero stiffness matrix on thesis p.24 is shown multiplied by $rho U$ in the thesis notes rather than $rho U^2$; Stage 03 will derive the physically correct velocity scaling ($U$ vs $U^2$) from Eq. 9–10 (p.8) and report any discrepancy against p.24 transparently.

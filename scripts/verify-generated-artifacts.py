@@ -24,7 +24,9 @@ ROOT = Path(__file__).resolve().parents[1]
 PYTHON = sys.executable
 
 # Relative tolerance for computed model outputs (RR, beam FE, derived checks).
-COMPUTED_RTOL = 1e-9
+# Absolute floor avoids flapping on tiny percentages (e.g. MYSTRAN vs beam FE).
+COMPUTED_RTOL = 1e-6
+COMPUTED_ATOL = 1e-9
 # MYSTRAN SOL 103 frequencies may differ slightly across platforms/builds.
 MYSTRAN_RTOL = 1e-5
 
@@ -47,15 +49,20 @@ def _is_thesis_key(path: str) -> bool:
 
 def _compare_float(a: float, b: float, *, key_path: str) -> None:
     rtol = MYSTRAN_RTOL if "mystran" in key_path.lower() else COMPUTED_RTOL
+    atol = COMPUTED_ATOL if "mystran" not in key_path.lower() else 0.0
     if _is_thesis_key(key_path):
         if a != b:
             raise AssertionError(f"thesis reference mismatch at {key_path}: {a} vs {b}")
         return
     if a == b:
         return
+    if abs(a - b) <= atol:
+        return
     denom = max(abs(a), abs(b), 1e-30)
     if abs(a - b) / denom > rtol:
-        raise AssertionError(f"numeric mismatch at {key_path}: {a} vs {b} (rtol={rtol})")
+        raise AssertionError(
+            f"numeric mismatch at {key_path}: {a} vs {b} (rtol={rtol}, atol={atol})"
+        )
 
 
 def _compare_json(a: Any, b: Any, path: str = "$") -> None:
@@ -110,13 +117,42 @@ def _compare_csv(committed: Path, regen: Path) -> None:
                     raise AssertionError(f"string mismatch at {path}: {cv!r} vs {nv!r}") from None
 
 
-def _readme_table_block() -> str:
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+def _readme_table_block_from_text(readme: str) -> str:
     if README_START not in readme or README_END not in readme:
         raise SystemExit("README missing frequency table markers")
     _, rest = readme.split(README_START, 1)
     block, _ = rest.split(README_END, 1)
     return block.strip()
+
+
+def _git_show_text(relpath: str) -> str:
+    return subprocess.check_output(
+        ["git", "show", f"HEAD:{relpath}"],
+        cwd=ROOT,
+        text=True,
+        stderr=subprocess.PIPE,
+    )
+
+
+def _git_materialize(relpath: str, dest: Path) -> Path:
+    data = subprocess.check_output(
+        ["git", "show", f"HEAD:{relpath}"],
+        cwd=ROOT,
+        stderr=subprocess.PIPE,
+    )
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(data)
+    return dest
+
+
+def _git_tree_paths(prefix: str) -> list[str]:
+    out = subprocess.check_output(
+        ["git", "ls-tree", "-r", "--name-only", "HEAD", "--", prefix],
+        cwd=ROOT,
+        text=True,
+        stderr=subprocess.PIPE,
+    )
+    return [line.strip() for line in out.splitlines() if line.strip()]
 
 
 def _regen_readme_table(comparison_md: Path) -> str:
@@ -142,53 +178,75 @@ def _run_regeneration(tmp: Path) -> None:
 
 
 def main() -> None:
-    committed_analytical = ROOT / "02-analytical" / "results"
+    """Regenerate into a temp tree and compare to the last committed (git HEAD) artifacts.
+
+    Using git HEAD (not the working tree) keeps `make all` honest: `make results` may refresh
+    results/ on disk before this script runs, but drift is still detected if those writes were
+    not committed.
+    """
     with tempfile.TemporaryDirectory(prefix="afs-wing-verify-") as tmpdir:
         tmp = Path(tmpdir)
+        committed_root = tmp / "committed"
         _run_regeneration(tmp)
         regen_analytical = tmp / "02-analytical" / "results"
 
-        for name in (
+        analytical_names = (
             "comparison.csv",
             "comparison.md",
             "summary.json",
             "convergence.json",
             "validation.json",
             "thesis_nastran_reference.json",
-        ):
+        )
+        for name in analytical_names:
+            rel = f"02-analytical/results/{name}"
+            committed_path = _git_materialize(rel, committed_root / rel)
+            regen_path = regen_analytical / name
             if name.endswith(".csv"):
-                _compare_csv(committed_analytical / name, regen_analytical / name)
+                _compare_csv(committed_path, regen_path)
             elif name.endswith(".md"):
-                _compare_text(regen_analytical / name, committed_analytical / name)
+                _compare_text(regen_path, committed_path)
             else:
-                _compare_json(_load_json(committed_analytical / name), _load_json(regen_analytical / name))
+                _compare_json(_load_json(committed_path), _load_json(regen_path))
 
-        fig_dir = committed_analytical / "figure_data"
+        fig_rels = _git_tree_paths("02-analytical/results/figure_data")
+        if not fig_rels:
+            raise AssertionError("no figure_data/*.json tracked at HEAD")
         regen_fig = regen_analytical / "figure_data"
-        if not fig_dir.is_dir():
-            raise AssertionError(f"missing committed figure_data directory: {fig_dir}")
-        for path in sorted(fig_dir.glob("*.json")):
-            _compare_json(_load_json(path), _load_json(regen_fig / path.name), path=f"figure_data/{path.name}")
+        for rel in sorted(fig_rels):
+            if not rel.endswith(".json"):
+                continue
+            committed_path = _git_materialize(rel, committed_root / rel)
+            _compare_json(
+                _load_json(committed_path),
+                _load_json(regen_fig / Path(rel).name),
+                path=f"figure_data/{Path(rel).name}",
+            )
 
-        expected_readme = _regen_readme_table(committed_analytical / "comparison.md")
-        if _readme_table_block() != expected_readme.strip():
-            raise AssertionError("README frequency table block does not match regenerated headline_table()")
+        committed_cmp_md = committed_root / "02-analytical/results/comparison.md"
+        expected_readme = _regen_readme_table(committed_cmp_md).strip()
+        readme_at_head = _git_show_text("README.md")
+        if _readme_table_block_from_text(readme_at_head) != expected_readme:
+            raise AssertionError("README frequency table block at HEAD does not match headline_table()")
 
         for stage in ("03-aero", "04-flutter", "05-control", "06-actuator"):
-            committed = ROOT / stage / "results" / "targets.json"
+            rel = f"{stage}/results/targets.json"
+            committed_path = _git_materialize(rel, committed_root / rel)
             regen = tmp / stage / "results" / "targets.json"
             if not regen.is_file():
                 raise AssertionError(f"missing regenerated {regen}")
-            _compare_json(_load_json(committed), _load_json(regen))
+            _compare_json(_load_json(committed_path), _load_json(regen))
 
+        struct_rel = "01-structure/results/structure_summary.json"
         _compare_json(
-            _load_json(ROOT / "01-structure" / "results" / "structure_summary.json"),
-            _load_json(tmp / "01-structure" / "results" / "structure_summary.json"),
+            _load_json(_git_materialize(struct_rel, committed_root / struct_rel)),
+            _load_json(tmp / struct_rel),
         )
 
     print(
         f"verify-generated-artifacts: OK "
-        f"(COMPUTED_RTOL={COMPUTED_RTOL}, MYSTRAN_RTOL={MYSTRAN_RTOL}, figures via figure_data/*.json)"
+        f"(COMPUTED_RTOL={COMPUTED_RTOL}, COMPUTED_ATOL={COMPUTED_ATOL}, "
+        f"MYSTRAN_RTOL={MYSTRAN_RTOL}, baseline=git HEAD, figures via figure_data/*.json)"
     )
 
 

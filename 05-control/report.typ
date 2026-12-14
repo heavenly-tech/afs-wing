@@ -12,7 +12,7 @@
 
 = Purpose
 
-The control-synthesis capability will synthesize and verify closed-loop active flutter suppression controllers on the Stage 01–03 corrected-physics baseline ($M_"rebuilt"$ from Appendix B and its computed open-loop flutter speed $U_f$) @andalaft2017afs, starting with the thesis's speed-scheduled LQR formulation and extending it to an output-feedback LQG controller with formal controllability, observability, and robustness checks. Planned robust designs reference @skogestad2005multivariable and @zhou1996robust. The goal is to evaluate control authority and gust rejection from the corrected physics and compare the resulting metrics against the thesis-reported values (e.g., #fmt(t.ssm_min_control_rate_deg_s, digits: 1) deg/s at $R times #fmt(t.ssm_r_scale_min_rate, digits: 0)$, thesis p.1, p.16) as a comparison column only—thesis numbers are rough, plausible reference values, not ground truth, and will never be matched by tuning. This document is a planning stub; no controller gains or gust responses have been computed yet.
+The control-synthesis capability will synthesize and verify closed-loop active flutter suppression controllers on the Stage 01–03 RR baseline ($M_"rebuilt"$ from Appendix B and its computed open-loop flutter speed $U_f$) @andalaft2017afs, starting with the thesis's speed-scheduled LQR formulation and extending it to an output-feedback LQG controller with formal controllability, observability, and robustness checks. Planned robust designs reference @skogestad2005multivariable and @zhou1996robust. The goal is to evaluate control authority and gust rejection from the rebuilt structural baseline and compare the resulting metrics against the thesis-reported values (e.g., #fmt(t.ssm_min_control_rate_deg_s, digits: 1) deg/s at $R times #fmt(t.ssm_r_scale_min_rate, digits: 0)$, thesis p.1, p.16) as a comparison column only—thesis numbers are rough, plausible reference values, not ground truth, and will never be matched by tuning. This document is a planning stub; no controller gains or gust responses have been computed yet.
 
 = Thesis reference
 
@@ -40,16 +40,16 @@ The thesis evaluated controllability by simulation only, did not assess observab
     [ASM gust case], [#fmt(t.asm_vg_duration_s, digits: 2) s, #fmt(t.asm_vg_amplitude_ms, digits: 1) m/s VG + #fmt(t.asm_lg_duration_s, digits: 1) s, #fmt(t.asm_lg_amplitude_ms, digits: 1) m/s LG at $U_f - #fmt(t.asm_speed_below_flutter_ms, digits: 1)$ m/s (#fmt(drv.asm_test_airspeed_ms, digits: 1) m/s from thesis $U_f$)], [#t.asm_ref],
     [Recommended extension], [Output-feedback LQG with formal observability analysis], [thesis p.1, p.16, p.19–20],
   ),
-  caption: [Thesis control reference values (comparison column only; not yet computed in Stage 05). Stage 05 gust test airspeeds will be anchored to the Stage 03 corrected-physics baseline $U_f$.],
+  caption: [Thesis control reference values (comparison column only; not yet computed in Stage 05). Stage 05 gust test airspeeds will be anchored to the Stage 03 RR baseline $U_f$.],
 )
 
 = Method
 
 Planned implementation for Stage 05:
-1. Build the continuous-time state-space matrices $(A(U), B_delta (U), B_(w g) (U), C_"SS")$ from the Stage 01–02 corrected-physics baseline ($M_"rebuilt"$) and solve the continuous algebraic Riccati equation via `scipy.linalg.solve_continuous_are` across $U = 0$–$100$ m/s (thesis sweep, p.23) for the thesis `R` scaling sweep (including $R times #fmt(t.ssm_r_scale_min_rate, digits: 0)$).
+1. Build the continuous-time state-space matrices $(A(U), B_delta (U), B_(w g) (U), C_"SS")$ from the Stage 01–02 RR baseline ($M_"rebuilt"$) and solve the continuous algebraic Riccati equation via `scipy.linalg.solve_continuous_are` across $U = 0$–$100$ m/s (thesis sweep, p.23) for the thesis `R` scaling sweep (including $R times #fmt(t.ssm_r_scale_min_rate, digits: 0)$).
 2. Compute numerical controllability and observability Gramians / PBH rank metrics across airspeed using the sensor rows from `C_SS` (thesis p.24).
 3. Simulate both the SSM (`1-cos` vertical gust at #fmt(t.ssm_speed_percent_flutter, digits: 0)% of the baseline $U_f$) and ASM (combined vertical and longitudinal gusts at $U_f - #fmt(t.asm_speed_below_flutter_ms, digits: 1)$ m/s using stiff-capable ODE integrators in `scipy.integrate.solve_ivp` to avoid the thesis's open-loop numerical instability).
-4. Design an LQG regulator (LQR + continuous Kalman filter) using realistic sensor subsets and verify closed-loop stability margins, peak deflection $|delta|$, and peak rate $|dot(delta)|$ against the Stage 05 corrected-physics actuator baseline limits.
+4. Design an LQG regulator (LQR + continuous Kalman filter) using realistic sensor subsets and verify closed-loop stability margins, peak deflection $|delta|$, and peak rate $|dot(delta)|$ against the Stage 06 kinematic actuator baseline limits.
 
 = Planned validation
 
@@ -61,7 +61,7 @@ Planned implementation for Stage 05:
 
 = Gaps and assumptions
 
-- Stage 05 carries forward the Stage 01–03 corrected-physics baseline ($M_"rebuilt"$ and its computed $U_f$); thesis values (#fmt(t.ssm_min_control_rate_deg_s, digits: 1) deg/s, thesis p.1, p.16) are a comparison column only.
+- Stage 05 carries forward the Stage 01–03 RR baseline ($M_"rebuilt"$ and its computed $U_f$); thesis values (#fmt(t.ssm_min_control_rate_deg_s, digits: 1) deg/s, thesis p.1, p.16) are a comparison column only.
 - Full-state feedback LQR assumes noiseless access to all 8 generalized coordinates and rates; practical implementation requires the planned LQG estimator.
 - Actuator dynamics (bandwidth, phase lag, deflection saturation at the Stage 05 computed baseline limit, and rate saturation) are omitted in the thesis LQR synthesis and will be coupled from Stage 05 once characterized.
 - Longitudinal gusts in the ASM model enter as time-varying airspeed $U(t)$ inside $A(U(t))$ and $B(U(t))$; gain scheduling lag and frozen-coefficient vs LTV stability margins must be checked explicitly.

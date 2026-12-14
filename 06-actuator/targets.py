@@ -50,8 +50,8 @@ def get_targets() -> dict:
             "a_t_required_for_tabulated_delta_mm": a_t_for_tabulated_delta_mm,
             "is_consistent": abs(delta_diff_deg) < 0.1,
             "baseline_policy": (
-                f"Stage 05 uses the computed {delta_computed_deg:.1f} deg (arctan(a_t / b_t)) "
-                f"as the corrected-physics baseline; the thesis Table 3 value "
+                f"Stage 06 uses the computed {delta_computed_deg:.1f} deg (arctan(a_t / b_t)) "
+                f"as the RR / rebuilt structural baseline; the thesis Table 3 value "
                 f"({delta_tab} deg, p.11) is kept as a thesis comparison value only."
             ),
             "inconsistency_note": (

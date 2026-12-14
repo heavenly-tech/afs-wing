@@ -13,7 +13,7 @@
 
 = Purpose
 
-The actuator-limits capability will formulate a kinematic and electromechanical limit model of the piezoelectric stack trailing-edge actuator used to drive the wing's #fmt(t.g_chord_fraction * 100, digits: 0)% chord control surface (thesis p.11) @andalaft2017afs, coupling deflection limits, hinge-moment loading, and rate/bandwidth constraints back to Stage 05 closed-loop control demands. Following the project's binding policy, the corrected physics is the baseline and thesis-reported numbers serve strictly as rough, plausible comparison values—never ground truth to match by tuning. This document is a planning stub; full electromechanical modelling has not been carried out yet, while the first-principles linkage kinematics and deflection limit have already been computed in `06-actuator/targets.py`.
+The actuator-limits capability will formulate a kinematic and electromechanical limit model of the piezoelectric stack trailing-edge actuator used to drive the wing's #fmt(t.g_chord_fraction * 100, digits: 0)% chord control surface (thesis p.11) @andalaft2017afs, coupling deflection limits, hinge-moment loading, and rate/bandwidth constraints back to Stage 05 closed-loop control demands. Following the project's binding policy, the RR baseline is the structural baseline and thesis-reported numbers serve strictly as rough, plausible comparison values—never ground truth to match by tuning. This document is a planning stub; full electromechanical modelling has not been carried out yet, while the first-principles linkage kinematics and deflection limit have already been computed in `06-actuator/targets.py`.
 
 = Thesis reference
 
@@ -51,13 +51,13 @@ Evaluating this geometry in `06-actuator/targets.py` (`results/targets.json`) us
 - *Computed baseline max deflection*: $delta_"max,baseline" = arctan(#fmt(kc.a_t_max_mm, digits: 1) / #fmt(kc.b_t_mm, digits: 3)) = #fmt(kc.computed_delta_max_deg, digits: 1)$ deg (#fmt(kc.computed_delta_max_deg, digits: 2) deg) rather than the stated $#fmt(kc.tabulated_delta_max_deg, digits: 1)$ deg (thesis value, Table 3, p.11), a discrepancy of #fmt(kc.discrepancy_deg, digits: 1) deg (#fmt_pct(kc.discrepancy_pct, digits: 1)).
 - *Inverse geometric check*: achieving $delta_"max" = #fmt(kc.tabulated_delta_max_deg, digits: 1)$ deg at stroke $a_(t,"max") = #fmt(kc.a_t_max_mm, digits: 1)$ mm requires a shorter lever arm $b_t = a_(t,"max") / tan(#fmt(kc.tabulated_delta_max_deg, digits: 0) degree) = #fmt(kc.b_t_required_for_tabulated_delta_mm, digits: 3)$ mm (vs tabulated $#fmt(kc.b_t_mm, digits: 3)$ mm), or holding $b_t = #fmt(kc.b_t_mm, digits: 3)$ mm requires a larger stroke $a_(t,"max") = b_t tan(#fmt(kc.tabulated_delta_max_deg, digits: 0) degree) = #fmt(kc.a_t_required_for_tabulated_delta_mm, digits: 3)$ mm.
 
-*Baseline decision for Stage 06*: Stage 06 will use the computed *$plus.minus #fmt(kc.baseline_delta_max_deg, digits: 1)$ deg* ($plus.minus #fmt(kc.baseline_delta_max_deg, digits: 2)$ deg) as the corrected-physics deflection baseline, retaining the thesis-stated $plus.minus #fmt(kc.tabulated_delta_max_deg, digits: 1)$ deg (thesis Table 3, p.11) strictly as the thesis comparison value.
+*Baseline decision for Stage 06*: Stage 06 will use the computed *$plus.minus #fmt(kc.baseline_delta_max_deg, digits: 1)$ deg* ($plus.minus #fmt(kc.baseline_delta_max_deg, digits: 2)$ deg) as the computed kinematic deflection baseline, retaining the thesis-stated $plus.minus #fmt(kc.tabulated_delta_max_deg, digits: 1)$ deg (thesis Table 3, p.11) strictly as the thesis comparison value.
 
 = Method
 
 Planned implementation for Stage 06:
 1. Build an exact linkage kinematic model covering the flexural amplification stage ($gamma_"max"$ to $a_t$) and the trailing-edge horn ($a_t, b_t$ to $delta$), adopting the computed $plus.minus #fmt(kc.baseline_delta_max_deg, digits: 1)$ deg limit from $(a_(t,"max"), b_t) = (#fmt(kc.a_t_max_mm, digits: 1), #fmt(kc.b_t_mm, digits: 3))$ mm as baseline and reporting the thesis Table 3 value ($plus.minus #fmt(kc.tabulated_delta_max_deg, digits: 1)$ deg) alongside as a comparison reference.
-2. Model aerodynamic hinge moments on the #fmt(t.g_chord_fraction * 100, digits: 0)% chord trailing-edge surface across airspeed $U = 0$–$100$ m/s (thesis sweep, p.23) and the Stage 04 corrected-physics gust cases.
+2. Model aerodynamic hinge moments on the #fmt(t.g_chord_fraction * 100, digits: 0)% chord trailing-edge surface across airspeed $U = 0$–$100$ m/s (thesis sweep, p.23) and the Stage 04 RR baseline gust cases.
 3. Parameterize representative commercial piezoelectric stack specifications (blocked force, free stroke, axial stiffness, capacitance/current-limited slew rate) since the thesis omits stack electromechanical parameters.
 4. Feed actuator saturation ($plus.minus #fmt(kc.baseline_delta_max_deg, digits: 1)$ deg baseline), rate limit ($plus.minus dot(delta)_"max"$), and bandwidth roll-off back into Stage 04 closed-loop simulations to verify whether flutter suppression remains stable under realistic actuator constraints.
 
@@ -71,4 +71,4 @@ Planned implementation for Stage 06:
 
 - #t.missing_data
 - The actuator was never bench-tested in the thesis due to high-voltage risk (thesis p.11–12), so friction, backlash, and flexural-hinge compliance losses are unmeasured.
-- Following the Stage 06 baseline decision, the computed $#fmt(kc.baseline_delta_max_deg, digits: 1)$ deg deflection limit ($arctan(#fmt(kc.a_t_max_mm, digits: 1) / #fmt(kc.b_t_mm, digits: 3))$) is used as the corrected-physics baseline, with the thesis-stated $#fmt(kc.tabulated_delta_max_deg, digits: 1)$ deg (thesis Table 3, p.11) carried only as a comparison reference.
+- Following the Stage 06 baseline decision, the computed $#fmt(kc.baseline_delta_max_deg, digits: 1)$ deg deflection limit ($arctan(#fmt(kc.a_t_max_mm, digits: 1) / #fmt(kc.b_t_mm, digits: 3))$) is used as the kinematic baseline, with the thesis-stated $#fmt(kc.tabulated_delta_max_deg, digits: 1)$ deg (thesis Table 3, p.11) carried only as a comparison reference.

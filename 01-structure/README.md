@@ -7,4 +7,4 @@ Implemented code for the Stage 1 **finite-element structural** path:
 
 The full Stage 1 orchestration (Rayleigh–Ritz rebuild, comparison table, all figures) lives in `02-analytical/`. After `02-analytical/run.py`, this folder’s `run.py` extracts the FE/MYSTRAN slice into `results/structure_summary.json` and copies FE figures into `figures/`.
 
-**Thesis numbers are comparison columns only** — models use corrected physics from Appendix B (`M_rebuilt` in `02-analytical`) and are never tuned to Table 5 (thesis p.13).
+**Thesis numbers are comparison columns only** — models use the Rayleigh–Ritz rebuilt baseline from Appendix B (`M_rebuilt` in `02-analytical`) and are never tuned to Table 5 (thesis p.13).

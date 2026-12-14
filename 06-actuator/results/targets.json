@@ -34,7 +34,7 @@
     "b_t_required_for_tabulated_delta_mm": 1.3737387097273113,
     "a_t_required_for_tabulated_delta_mm": 0.6322162969203935,
     "is_consistent": false,
-    "baseline_policy": "Stage 05 uses the computed 16.1 deg (arctan(a_t / b_t)) as the corrected-physics baseline; the thesis Table 3 value (20.0 deg, p.11) is kept as a thesis comparison value only.",
+    "baseline_policy": "Stage 06 uses the computed 16.1 deg (arctan(a_t / b_t)) as the RR / rebuilt structural baseline; the thesis Table 3 value (20.0 deg, p.11) is kept as a thesis comparison value only.",
     "inconsistency_note": "Thesis Table 3 (p.11) lists a_t,max = +/-0.5 mm, b_t = 1.737 mm, and delta_max = +/-20.0 deg, but from right-triangle horn kinematics delta = arctan(a_t / b_t) = 16.1 deg rather than 20.0 deg (achieving 20.0 deg at a_t = 0.5 mm requires b_t = 1.374 mm). Stage 05 adopts 16.1 deg as baseline and keeps 20.0 deg as the thesis comparison value."
   }
 }

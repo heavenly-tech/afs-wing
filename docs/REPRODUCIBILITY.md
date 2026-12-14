@@ -7,13 +7,13 @@ All **model outputs** shown in README tables, Typst reports, and committed `resu
 1. `pytest` (structure + stage stubs).
 2. `make results` — `02-analytical/run.py` (modal pipeline, figures, `results/figure_data/*.json`), `01-structure/run.py` (structure slice), stage `targets.py` writers, `scripts/sync-readme-results.py` (README frequency block).
 3. `make pdfs` — Typst reports reading `results/*.json` / `csv()`.
-4. `scripts/verify-generated-artifacts.py` — regenerates into a temporary tree and compares to committed artifacts.
+4. `scripts/verify-generated-artifacts.py` — regenerates into a temporary tree and compares to **git HEAD** (not the working tree), so a preceding `make results` cannot mask uncommitted drift.
 
 ## Tolerances (`scripts/verify-generated-artifacts.py`)
 
 | Artifact | Policy |
 | --- | --- |
-| `02-analytical/results/comparison.csv` | Computed Hz and % columns: **relative tolerance `1e-9`**. Columns whose names contain `thesis_`: **exact** (bit-identical after regeneration). |
+| `02-analytical/results/comparison.csv` | Computed Hz and % columns: **`rtol=1e-6`** and **`atol=1e-9`** (cross-arch beam FE may differ at ~`3e-8` relative). Columns whose names contain `thesis_`: **exact** (bit-identical after regeneration). |
 | `02-analytical/results/summary.json`, `validation.json`, `convergence.json` | Same numeric rules; thesis-reference subtrees (`thesis_reference`, `thesis_analytical_*`, `modal_table5`, printed-matrix diagnostics) **exact**. |
 | `02-analytical/results/comparison.md` | **Exact** text match after regeneration (includes unpaired thesis MSC Nastran reference table). |
 | `02-analytical/results/thesis_nastran_reference.json` | **Exact** JSON match (thesis FE Table 5 reference only). |
@@ -23,7 +23,7 @@ All **model outputs** shown in README tables, Typst reports, and committed `resu
 | `01-structure/results/structure_summary.json` | Same numeric rules as `summary.json` slice. |
 | MYSTRAN frequency fields (any path containing `mystran`) | **Relative tolerance `1e-5`** (platform/build sensitivity). |
 
-Constants are defined at the top of `scripts/verify-generated-artifacts.py` (`COMPUTED_RTOL`, `MYSTRAN_RTOL`).
+Constants are defined at the top of `scripts/verify-generated-artifacts.py` (`COMPUTED_RTOL`, `COMPUTED_ATOL`, `MYSTRAN_RTOL`).
 
 ## Local workflow
 

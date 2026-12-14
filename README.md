@@ -139,7 +139,7 @@ Only **modal analysis** is implemented end-to-end today; other rows are scaffold
 
 - Uniform beam FE vs closed-form bending/torsion (**&lt; 0.1%**).
 - Mesh convergence monotonicity; chosen mesh vs finest (**&lt; 0.1%** on paired modes).
-- Rayleigh–Ritz \(K\) vs printed-matrix diagnostic (p.24) to four decimals; \(M\) mismatch analyzed.
+- Rayleigh–Ritz $K$ vs printed-matrix diagnostic (p.24) to four decimals; $M$ mismatch analyzed.
 - MYSTRAN SOL 103 vs lumped beam FE (**&lt; 2%**) when `mystran` is on `PATH`.
 - Comparison CSV/MD column order and %diff convention locked in pytest (`test_structmodal.py`, 10 tests).
 - Four stage stub tests are **skipped** (`not reproduced`) until aero/flutter/control/actuator are implemented.
@@ -185,7 +185,7 @@ make all
 
 Primary literature and software manuals: [`common/refs.bib`](common/refs.bib). Typst reports use `#bibliography` via [`common/report-template.typ`](common/report-template.typ). Verified vs omitted entries: [`docs/REFERENCE-VERIFICATION.md`](docs/REFERENCE-VERIFICATION.md).
 
-Bristol validation case provenance (comparison only): Andalaft 2017 @andalaft2017afs — geometry p.10/p.23, Table 5 p.13, matrices p.24, flutter thesis-reference values in generated `*/results/targets.json`, actuator Table 3 p.11. Input values and citations: [`docs/INPUTS.md`](docs/INPUTS.md). Regeneration tolerances: [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md).
+Bristol validation case provenance (comparison only): Andalaft (2017), *Active Flutter Suppression of a Cantilever Wing* (University of Bristol MEng; BibTeX `andalaft2017afs` in [`common/refs.bib`](common/refs.bib)) — geometry p.10/p.23, Table 5 p.13, matrices p.24, flutter thesis-reference values in generated `*/results/targets.json`, actuator Table 3 p.11. Input values and citations: [`docs/INPUTS.md`](docs/INPUTS.md). Regeneration tolerances: [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md).
 
 ## How to cite
 
