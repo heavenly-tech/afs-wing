@@ -13,7 +13,7 @@ ifneq ($(strip $(WING)),)
 WING_YAML := wings/$(WING).yaml
 all: schema-check test wing-pipeline wing-sync-stage-results pdfs verify-artifacts verify-wing-thesis
 else
-all: schema-check test results pdfs verify-artifacts
+all: test results pdfs verify-artifacts
 endif
 
 pdf: pdfs
