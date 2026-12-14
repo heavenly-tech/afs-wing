@@ -19,7 +19,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from common import wing_runtime
-from common.mode_labeling import select_paired_mode_labels
+from common.mode_labeling import best_mac_rr_mode, select_paired_mode_labels
 from common.output_paths import analytical_output_paths
 from common.thesis_data import (
     PRINTED_MATRICES,
@@ -250,8 +250,28 @@ def _run_mesh_convergence() -> dict:
     }
 
 
-def _build_comparison_rows(
+def _resolve_rr_mode(
     rr_rebuilt: RayleighRitzResult,
+    fe_consistent: BeamFEResult,
+    label: str,
+) -> tuple[object, float | None]:
+    """Pick RR mode for *label* by name, falling back to best MAC vs beam FE."""
+    try:
+        return rr_rebuilt.mode_by_label(label), None
+    except KeyError:
+        y_grid = np.asarray(fe_consistent.y_nodes, dtype=float)
+        span_b = float(wing_runtime.geometry_or_default()["span_b"])
+        m_fe = fe_consistent.mode_by_label(label)
+        m_rr, mac = best_mac_rr_mode(
+            m_fe, rr_rebuilt.modes, y_grid=y_grid, span_b=span_b, label=label
+        )
+        if m_rr is None:
+            raise KeyError(f"No RR mode matched FE label {label!r}")
+        return m_rr, mac
+
+
+def _build_comparison_rows(
+    rr_rebuilt: RayleighRitzResult | None,
     rr_printed: RayleighRitzResult | None,
     fe_consistent: BeamFEResult,
     fe_lumped: BeamFEResult,
@@ -266,7 +286,11 @@ def _build_comparison_rows(
     )
     rows: list[dict] = []
     for label, _fe_key in _paired_mode_specs(fe_consistent):
-        m_rr_reb = rr_rebuilt.mode_by_label(label)
+        mac_rr: float | None = None
+        if rr_rebuilt is None:
+            m_rr_reb = None
+        else:
+            m_rr_reb, mac_rr = _resolve_rr_mode(rr_rebuilt, fe_consistent, label)
         m_rr_prt = rr_printed.mode_by_label(label) if rr_printed is not None else None
         m_fe_con = fe_consistent.mode_by_label(label)
         m_fe_lmp = fe_lumped.mode_by_label(label)
@@ -281,12 +305,13 @@ def _build_comparison_rows(
 
         t_ana = thesis_ana_by_rr_idx.get(m_rr_prt.mode_index) if m_rr_prt is not None else None
 
-        rows.append(
-            {
+        row = {
                 "mode_description": label,
-                "rr_rebuilt_hz": float(m_rr_reb.frequency_hz),
-                "rr_rebuilt_mode_index": int(m_rr_reb.mode_index),
-                "rr_rebuilt_se_bending_pct": float(100.0 * m_rr_reb.se_bending_fraction),
+                "rr_rebuilt_hz": float(m_rr_reb.frequency_hz) if m_rr_reb else None,
+                "rr_rebuilt_mode_index": int(m_rr_reb.mode_index) if m_rr_reb else None,
+                "rr_rebuilt_se_bending_pct": float(100.0 * m_rr_reb.se_bending_fraction)
+                if m_rr_reb
+                else None,
                 "rr_printed_hz": float(m_rr_prt.frequency_hz) if m_rr_prt else None,
                 "rr_printed_mode_index": int(m_rr_prt.mode_index) if m_rr_prt else None,
                 "rr_printed_se_bending_pct": float(100.0 * m_rr_prt.se_bending_fraction) if m_rr_prt else None,
@@ -303,13 +328,18 @@ def _build_comparison_rows(
                 if m_rr_prt and t_ana
                 else None,
                 "diff_rr_rebuilt_vs_thesis_ana_pct": _pct_diff(m_rr_reb.frequency_hz, t_ana["hz"])
-                if t_ana
+                if m_rr_reb and t_ana
                 else None,
                 "diff_mystran_vs_beam_fe_lumped_pct": _pct_diff(mys_hz, m_fe_lmp.frequency_hz),
                 "diff_mystran_vs_beam_fe_consistent_pct": _pct_diff(mys_hz, m_fe_con.frequency_hz),
-                "rr_rebuilt_ge_beam_fe": bool(m_rr_reb.frequency_hz >= m_fe_con.frequency_hz),
-            }
-        )
+                "rr_rebuilt_ge_beam_fe": bool(m_rr_reb.frequency_hz >= m_fe_con.frequency_hz)
+                if m_rr_reb
+                else None,
+        }
+        if mac_rr is not None:
+            row["rr_fe_mac"] = mac_rr
+            row["rr_rebuilt_mode_label"] = m_rr_reb.mode_label if m_rr_reb else None
+        rows.append(row)
     return rows
 
 
@@ -501,9 +531,13 @@ def _plot_mode_shapes_fe(fe_res: BeamFEResult, out_path: Path) -> None:
     y = fe_res.y_nodes
     c_half = 0.5 * wing_runtime.geometry_or_default()["chord_c"]
 
-    ordered_labels = ("1st torsion", "1st bending", "2nd torsion", "2nd bending")
+    ordered_labels = select_paired_mode_labels(fe_res.modes)
     for ax, label in zip(axes.flat, ordered_labels):
-        m = fe_res.mode_by_label(label)
+        try:
+            m = fe_res.mode_by_label(label)
+        except KeyError:
+            ax.set_visible(False)
+            continue
         # Keep relative amplitude meaningful by scaling to peak vertical motion across chord
         tip_scale = max(
             float(np.max(np.abs(m.w))),
@@ -641,13 +675,22 @@ def _plot_mesh_convergence(conv: dict, out_path: Path) -> None:
         "2nd bending": "D",
     }
 
-    for label in ("1st torsion", "1st bending", "2nd torsion", "2nd bending"):
+    label_set: set[str] = set()
+    for r in conv["records"]:
+        label_set.update(r["paired_hz"].keys())
+    plot_labels = [lbl for lbl in ("1st torsion", "1st bending", "2nd torsion", "2nd bending") if lbl in label_set]
+    if not plot_labels:
+        plot_labels = sorted(label_set)
+
+    for label in plot_labels:
         freqs = [r["paired_hz"][label] for r in conv["records"]]
-        ax1.plot(meshes, freqs, marker=markers[label], color=colors[label], lw=1.7, label=label)
+        mk = markers.get(label, "o")
+        col = colors.get(label, "#333333")
+        ax1.plot(meshes, freqs, marker=mk, color=col, lw=1.7, label=label)
 
         errs = [abs(r["rel_diff_vs_finest_pct"][label]) for r in conv["records"][:-1]]
         errs_safe = [max(e, 1e-6) for e in errs]
-        ax2.loglog(meshes[:-1], errs_safe, marker=markers[label], color=colors[label], lw=1.7, label=label)
+        ax2.loglog(meshes[:-1], errs_safe, marker=mk, color=col, lw=1.7, label=label)
 
     n_plot = wing_runtime.chosen_beam_n_elements()
     ax1.axvline(n_plot, color="#555555", ls="--", lw=1.0, label=f"Chosen N={n_plot}")
@@ -689,10 +732,14 @@ def _plot_method_comparison(rows: list[dict], out_path: Path) -> None:
     fig, ax = plt.subplots(figsize=(9.6, 4.5), constrained_layout=True)
 
     labels = [r["mode_description"] for r in rows]
-    series = [
-        ("RR baseline", [r["rr_rebuilt_hz"] for r in rows], "#1f4e79"),
+    series: list[tuple[str, list[float], str]] = [
         (f"Beam FE converged (N={wing_runtime.chosen_beam_n_elements()})", [r["beam_fe_hz"] for r in rows], "#2e7d32"),
     ]
+    if all(r.get("rr_rebuilt_hz") is not None for r in rows):
+        series.insert(
+            0,
+            ("RR baseline", [float(r["rr_rebuilt_hz"]) for r in rows], "#1f4e79"),
+        )
     if all(r["mystran_hz"] is not None for r in rows):
         series.append(("MYSTRAN SOL 103", [r["mystran_hz"] for r in rows], "#8bc34a"))
     if _comparison_includes_thesis(rows):
@@ -763,8 +810,13 @@ def run_all() -> dict:
     legacy = wing_runtime.is_thesis_legacy()
 
     rr_rebuilt = solve_rayleigh_ritz_rebuilt()
-    rr_printed = solve_rayleigh_ritz_printed() if legacy else None
-    if legacy and rr_printed is not None:
+    rr_skipped_reason = (
+        "Rayleigh–Ritz uses clamped-root shape functions only; not supported with root_springs."
+        if rr_rebuilt is None
+        else None
+    )
+    rr_printed = solve_rayleigh_ritz_printed() if legacy and rr_rebuilt is not None else None
+    if legacy and rr_printed is not None and rr_rebuilt is not None:
         k_cmp = compare_matrices(rr_rebuilt.K, rr_printed.K, scale=1.0e4, decimals=4)
         m_cmp = compare_matrices(rr_rebuilt.M, rr_printed.M, scale=1.0, decimals=4)
         m11_breakdown = compute_m11_breakdown()
@@ -863,7 +915,11 @@ def run_all() -> dict:
                 "implied_rho_a_scaling_diagnostic": rho_a_scaling_diag,
             }
             if legacy and rr_printed is not None
-            else {"M_rebuilt_spd": bool(np.all(np.linalg.eigvalsh(rr_rebuilt.M) > 0.0))}
+            else (
+                {"M_rebuilt_spd": bool(np.all(np.linalg.eigvalsh(rr_rebuilt.M) > 0.0))}
+                if rr_rebuilt is not None
+                else {"skipped_reason": rr_skipped_reason}
+            )
         ),
         "cross_method": {
             "mystran_status": mystran_res.status,
@@ -871,7 +927,12 @@ def run_all() -> dict:
             "mystran_root_max_disp": mystran_res.root_max_disp,
             "mystran_max_diff_vs_fe_lumped_pct": mystran_max_vs_lumped,
             "mystran_max_diff_vs_fe_consistent_paired_pct": mystran_max_vs_consistent_paired,
-            "rr_upper_bound_all_paired": all(r["rr_rebuilt_ge_beam_fe"] for r in comparison_rows),
+            "rr_upper_bound_all_paired": all(
+                r["rr_rebuilt_ge_beam_fe"] for r in comparison_rows if r["rr_rebuilt_ge_beam_fe"] is not None
+            )
+            if rr_rebuilt is not None
+            else None,
+            **({"rr_skipped_reason": rr_skipped_reason} if rr_skipped_reason else {}),
         },
     }
 
@@ -895,23 +956,29 @@ def run_all() -> dict:
             **({"thesis_fe_model": THESIS_FE_MODEL_SUMMARY} if legacy else {}),
         },
         "rayleigh_ritz": {
-            "rebuilt": {
-                "M": rr_rebuilt.M.tolist(),
-                "K": rr_rebuilt.K.tolist(),
-                "modes": [
-                    {
-                        "mode_index": m.mode_index,
-                        "mode_label": m.mode_label,
-                        "dominant_type": m.dominant_type,
-                        "character": m.character,
-                        "frequency_hz": float(m.frequency_hz),
-                        "se_bending_pct": float(100.0 * m.se_bending_fraction),
-                        "ke_bending_pct": float(100.0 * m.ke_bending_fraction),
-                        "eigenvector": m.eigenvector.tolist(),
-                    }
-                    for m in rr_rebuilt.modes
-                ],
-            },
+            **(
+                {
+                    "rebuilt": {
+                        "M": rr_rebuilt.M.tolist(),
+                        "K": rr_rebuilt.K.tolist(),
+                        "modes": [
+                            {
+                                "mode_index": m.mode_index,
+                                "mode_label": m.mode_label,
+                                "dominant_type": m.dominant_type,
+                                "character": m.character,
+                                "frequency_hz": float(m.frequency_hz),
+                                "se_bending_pct": float(100.0 * m.se_bending_fraction),
+                                "ke_bending_pct": float(100.0 * m.ke_bending_fraction),
+                                "eigenvector": m.eigenvector.tolist(),
+                            }
+                            for m in rr_rebuilt.modes
+                        ],
+                    },
+                }
+                if rr_rebuilt is not None
+                else {"rebuilt": None, "skipped_reason": rr_skipped_reason}
+            ),
             **(
                 {
                     "printed": {
@@ -984,7 +1051,7 @@ def run_all() -> dict:
         )
 
     _plot_mode_shapes_fe(fe_consistent, figures_dir / "mode_shapes_fe.png")
-    if legacy and rr_printed is not None:
+    if legacy and rr_printed is not None and rr_rebuilt is not None:
         _plot_mode_shapes_rr(rr_rebuilt, fe_consistent, figures_dir / "mode_shapes_rr.png")
     _plot_mesh_convergence(convergence, figures_dir / "mesh_convergence.png")
     _plot_method_comparison(comparison_rows, figures_dir / "method_comparison.png")

@@ -20,7 +20,7 @@ import numpy as np
 from scipy.linalg import eigh
 
 from common import wing_runtime
-from common.mode_labeling import relabel_modes_by_shape
+from common.mode_labeling import count_interior_sign_changes, relabel_modes_by_shape
 from common.thesis_data import (
     ACTUATOR_MASS_POINT,
     WING_GEOMETRY,
@@ -346,17 +346,25 @@ def assemble_beam_fe(
     }
 
 
-def _count_interior_sign_changes(arr: np.ndarray, tol: float = 1e-6) -> int:
-    """Count sign crossings of a 1-D mode shape away from the clamped root."""
-    tail = arr[1:]
-    scale = float(np.max(np.abs(tail)))
-    if scale == 0.0:
-        return 0
-    significant = tail[np.abs(tail) > tol * scale]
-    if len(significant) < 2:
-        return 0
-    signs = np.sign(significant)
-    return int(np.sum(signs[:-1] * signs[1:] < 0.0))
+def _elastic_eigen_indices(evals: np.ndarray, n_modes: int) -> list[int]:
+    """Indices of elastic modes, dropping numerical near-rigid roots only."""
+    evals = np.asarray(evals, dtype=float)
+    if len(evals) == 0:
+        return []
+    # Absolute frequency floor (~0.05 Hz) — independent of spring stiffness scale.
+    lam_floor = (2.0 * math.pi * 0.05) ** 2
+    emax = float(np.max(evals)) if len(evals) else 0.0
+    rel_floor = 1.0e-12 * emax if emax > 0.0 else 0.0
+    threshold = max(lam_floor, rel_floor)
+    indices: list[int] = []
+    for k in range(len(evals)):
+        if float(evals[k]) > threshold:
+            indices.append(k)
+        if len(indices) >= n_modes:
+            break
+    if len(indices) < n_modes:
+        indices = list(range(min(n_modes, len(evals))))
+    return indices
 
 
 def _solve_clamped_system(
@@ -381,23 +389,33 @@ def _solve_clamped_system(
     if not clamped and springs is None:
         raise ValueError("root_springs boundary requires spring stiffness values")
 
-    stiff = (
-        springs is not None
-        and min(
-            springs.k_bending_transverse_nm,
-            springs.k_bending_slope_nm_rad,
-            springs.k_torsion_nm_rad,
-        )
-        >= 1e9
-    )
-    use_ground_springs = not clamped and springs is not None and not stiff
-    if use_ground_springs:
-        K[0, 0] += springs.k_bending_transverse_nm
-        K[1, 1] += springs.k_bending_slope_nm_rad
-        K[2, 2] += springs.k_torsion_nm_rad
-        free = np.arange(0, ndof)
+    if ndof > 3:
+        wing_diag = np.diag(K[3:ndof, 3:ndof])
+        wing_k_scale = float(np.median(wing_diag[wing_diag > 0.0]))
     else:
+        wing_k_scale = float(np.max(np.diag(K)))
+    root_spring_nm = None
+    if not clamped and springs is not None:
+        root_spring_nm = [
+            float(springs.k_bending_transverse_nm),
+            float(springs.k_bending_slope_nm_rad),
+            float(springs.k_torsion_nm_rad),
+        ]
+    if clamped:
         free = np.arange(3, ndof)
+    elif root_spring_nm is not None:
+        free_parts: list[int] = []
+        for j, k_s in enumerate(root_spring_nm):
+            if k_s >= 100.0 * wing_k_scale:
+                continue
+            K[j, j] += k_s
+            free_parts.append(j)
+        free_parts.extend(range(3, ndof))
+        free = np.array(free_parts, dtype=int)
+    else:  # pragma: no cover
+        free = np.arange(3, ndof)
+
+    use_ground_springs = root_spring_nm is not None and any(f < 3 for f in free)
 
     K_f = K[np.ix_(free, free)]
     M_f = M[np.ix_(free, free)]
@@ -426,8 +444,7 @@ def _solve_clamped_system(
     else:
         evals, vecs_free = eigh(K_f, M_f)
         if use_ground_springs:
-            rigid_tol = 1e-8 * max(float(np.max(np.diag(K_f))), 1.0)
-            mode_indices = [k for k in range(len(evals)) if float(evals[k]) > rigid_tol]
+            mode_indices = _elastic_eigen_indices(evals, n_modes)
             n_avail = min(n_modes, len(mode_indices))
             full_vecs = np.zeros((ndof, n_avail), dtype=float)
             for j in range(n_avail):
@@ -505,8 +522,8 @@ def _solve_clamped_system(
                 dominant_type=dominant,
                 character=character,
                 mode_label=label,
-                w_interior_nodes=_count_interior_sign_changes(w),
-                theta_interior_nodes=_count_interior_sign_changes(theta),
+                w_interior_nodes=count_interior_sign_changes(w),
+                theta_interior_nodes=count_interior_sign_changes(theta),
             )
         )
 

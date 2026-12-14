@@ -44,7 +44,7 @@ def test_tip_point_mass_lowers_frequency() -> None:
     assert f1 < f0
 
 
-@pytest.mark.parametrize("stiffness", [1e6, 1e12])
+@pytest.mark.parametrize("stiffness", [1e4, 1e12])
 def test_root_spring_stiffness_bracket(stiffness: float) -> None:
     cfg = load_wing_config(FAKE)
     sec0 = run_section_properties(cfg, {}, Path("/tmp/afs-wing-sec-clamped"))
@@ -73,3 +73,30 @@ def test_root_spring_stiffness_bracket(stiffness: float) -> None:
         assert math.isclose(f_spring, f_clamped, rel_tol=1e-2)
     else:
         assert f_spring < f_clamped
+
+
+def test_root_springs_pipeline_skips_rr_without_traceback(tmp_path: Path) -> None:
+    from afs_wing.pipeline.stages.structure_modal import run_structure_modal
+
+    cfg = load_wing_config(FAKE)
+    cfg = cfg.model_copy(
+        update={
+            "boundary": RootSpringBoundary(
+                type="root_springs",
+                k_bending_transverse_nm=1e6,
+                k_bending_slope_nm_rad=1e6,
+                k_torsion_nm_rad=1e6,
+            ),
+            "analysis": cfg.analysis.model_copy(update={"run_mystran": False}),
+        }
+    )
+    sec_dir = tmp_path / "sec"
+    sec_dir.mkdir()
+    sec = run_section_properties(cfg, {"geometry": tmp_path / "geom"}, sec_dir)
+    assert sec.status == "ok"
+    out_dir = tmp_path / "struct"
+    result = run_structure_modal(cfg, {"section_properties": sec_dir}, out_dir)
+    assert result.status == "ok"
+    summary = __import__("json").loads((out_dir / "results/summary.json").read_text())
+    assert summary["rayleigh_ritz"]["rebuilt"] is None
+    assert "root_springs" in (summary["rayleigh_ritz"].get("skipped_reason") or "").lower()

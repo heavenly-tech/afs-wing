@@ -102,7 +102,9 @@ def assert_supported_config(config: WingConfig) -> None:
                 v != 0.0
                 for v in (i.ixx_kg_m2, i.iyy_kg_m2, i.izz_kg_m2, i.ixy_kg_m2, i.ixz_kg_m2, i.iyz_kg_m2)
             ):
-                raise NotImplementedError("point_mass inertia6 is not yet supported (omit inertia or leave all zeros)")
+                raise NotImplementedError(
+                    "point_mass inertia6 is not yet supported (omit the inertia field entirely)"
+                )
     if isinstance(config.boundary, RootSpringBoundary):
         pass  # beam FE implements; RR/MYSTRAN may raise at solve time
 

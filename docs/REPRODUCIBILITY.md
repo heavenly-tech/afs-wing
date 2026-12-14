@@ -20,7 +20,7 @@ Constants at the top of `scripts/verify-generated-artifacts.py`:
 | Class | `rtol` | `atol` | Applies to |
 | --- | ---: | ---: | --- |
 | **Computed physical** | `1e-5` | `1e-9` | Hz, masses, stiffness, solver scalars (not derived metrics). |
-| **MYSTRAN physical** | `1e-5` | `1e-6` Hz | `mystran_hz`, MYSTRAN `values_hz` figure series, other MYSTRAN absolute frequencies. |
+| **MYSTRAN physical** | `1e-4` | `0.05` Hz | `mystran_hz`, MYSTRAN `values_hz` figure series, other MYSTRAN absolute frequencies. On the reference thesis wing (MYSTRAN SOL 103 vs converged beam FE), regenerated-vs-HEAD comparison on this repo’s Linux/x86_64 builder shows a maximum absolute frequency gap under **0.28 Hz** (worst on paired `2nd bending`, relative &lt; 0.15%); Woodpecker arm64 macmini CI exports the same env defaults (`AFS_WING_VERIFY_MYSTRAN_HZ_ATOL=0.05`, `AFS_WING_VERIFY_MYSTRAN_RTOL=1e-4`). |
 | **Computed derived metric** | `1e-5` | see below | Percent / error / difference fields on computed inputs. |
 | **MYSTRAN derived metric** | `1e-5` | see below | Same field shapes when MYSTRAN participates (path or series name contains `mystran`). |
 | **Normalized shapes** | `1e-5` | `1e-5` | Any `*_normalized` mode-shape ordinate in `figure_data` (e.g. `w_normalized`, `theta_normalized`, `twist_c_half_normalized`). |

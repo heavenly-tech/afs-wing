@@ -55,6 +55,7 @@ skin:
   material_ref: legacy_structure
 materials:
   legacy_structure:
+    # Unused placeholders (prescribed_beam_section only); values are not from the thesis.
     E_pa: 7.0e10
     rho_kg_m3: 2700.0
     nu: 0.33
@@ -71,6 +72,7 @@ actuator:
 boundary:
   type: clamped
 flow:
+  # Unused placeholders (stages 02–05 not run); values are not from the thesis.
   rho_kg_m3: 1.225
   u_min_m_s: 0.0
   u_max_m_s: 80.0

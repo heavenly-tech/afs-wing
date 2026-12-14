@@ -212,7 +212,7 @@ With uniform inner-section properties ($E I = #fmt(val.uniform_beam_vs_analytica
 
 == (b) Beam FE mesh convergence
 
-Mesh refinement was evaluated for total element counts $N in \{#conv.meshes.map(str).join(", ")\}$ (multiples of 3 so section boundaries at $y = #fmt(sections.at(0).y_end, digits: 1)$ m and $#fmt(sections.at(1).y_end, digits: 1)$ m remain exact nodes; $N >= 6$ also places a node at the actuator $y_A = #fmt(act.y_m, digits: 2)$ m). The first four ascending eigenvalues decrease strictly monotonically across all meshes from $N = 3$ to $N = #conv.finest_n_elements$, consistent with nested Rayleigh-Ritz spaces. For the paired physical modes, `1st torsion`, `1st bending`, and `2nd torsion` are strictly monotonic across all meshes; `2nd bending` jumps from mode 5 at $N = 3$ (where only 3 torsion DOFs exist) to mode 7 at $N = 6$ once higher torsional modes enter below it, and then converges strictly monotonically from $N = 6$ through $N = #conv.finest_n_elements$.
+Mesh refinement was evaluated for total element counts $N in \{#conv.meshes.map(str).join(", ")\}$ (multiples of 3 so section boundaries at $y = #fmt(sections.at(0).y_end, digits: 1)$ m and $#fmt(sections.at(1).y_end, digits: 1)$ m remain exact nodes). $N = 3$ is omitted because the thesis actuator at $y_A = #fmt(act.y_m, digits: 2)$ m is not a mesh node when the semi-span is split into only three elements. The sweep therefore starts at $N = 6$, which places $y_A$ on a node; dropping the coarsest mesh also flips `all_monotonic` from requiring every paired mode to decrease on every mesh to the weaker `all_monotonic_from_n6` check used in verification. The first four ascending eigenvalues decrease strictly monotonically from $N = 6$ to $N = #conv.finest_n_elements$, consistent with nested Rayleigh-Ritz spaces. For the paired physical modes, `1st torsion`, `1st bending`, and `2nd torsion` are strictly monotonic across the sweep; `2nd bending` stabilizes once $N >= 6$ and then converges strictly monotonically through $N = #conv.finest_n_elements$.
 
 At the chosen mesh $N = #conv.chosen_n_elements$, the maximum relative frequency change relative to the finest mesh $N = #conv.finest_n_elements$ across all four paired modes is #fmt(conv.max_chosen_vs_finest_pct, digits: 4)% (requirement: $< 0.1$%).
 
@@ -247,7 +247,7 @@ At the chosen mesh $N = #conv.chosen_n_elements$, the maximum relative frequency
       )
     }).flatten(),
   ),
-  caption: [Beam FE (consistent mass) mesh convergence across $N = 3$ to $#conv.finest_n_elements$ total elements.],
+  caption: [Beam FE (consistent mass) mesh convergence across $N = 6$ to $#conv.finest_n_elements$ total elements ($N = 3$ omitted; actuator node constraint).],
 )
 
 #figure(

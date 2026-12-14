@@ -20,6 +20,7 @@ import numpy as np
 from scipy.linalg import eigh
 
 from common import wing_runtime
+from common.mode_labeling import count_interior_sign_changes, relabel_modes_by_shape
 from common.thesis_data import (
     ACTUATOR_MASS_POINT,
     PRINTED_MATRICES,
@@ -62,6 +63,8 @@ class RayleighRitzMode:
     dominant_type: str           # "bending" or "torsion"
     character: str               # "bending", "torsion", or "coupled"
     mode_label: str              # e.g. "1st torsion", "1st bending", ...
+    w_interior_nodes: int = 0
+    theta_interior_nodes: int = 0
 
 
 @dataclass(frozen=True)
@@ -186,9 +189,11 @@ def build_rayleigh_ritz_matrices(
 
 
 def _classify_rr_modes(M: np.ndarray, K: np.ndarray, evals: np.ndarray, evecs: np.ndarray) -> tuple[RayleighRitzMode, ...]:
-    """Classify each 4-DOF RR mode by bending vs torsion energy."""
-    order_counts = {"bending": 0, "torsion": 0}
-    ordinals = {1: "1st", 2: "2nd", 3: "3rd", 4: "4th"}
+    """Classify each 4-DOF RR mode; relabel using w/theta nodal-line counts."""
+    geom = wing_runtime.geometry_or_default()
+    span_b = float(geom["span_b"])
+    y_grid = np.linspace(0.0, span_b, 97)
+    xi = y_grid / span_b
     modes: list[RayleighRitzMode] = []
 
     for idx in range(len(evals)):
@@ -213,13 +218,16 @@ def _classify_rr_modes(M: np.ndarray, K: np.ndarray, evals: np.ndarray, evecs: n
         t_tt = float(v[2:] @ M[2:, 2:] @ v[2:])
         ke_frac = t_bb / (t_bb + t_tt)
 
-        dominant = "bending" if se_frac >= 0.5 else "torsion"
-        if se_frac >= 0.70:
+        dominant = "bending" if ke_frac >= 0.5 else "torsion"
+        if ke_frac >= 0.70:
             character = "bending"
-        elif se_frac <= 0.30:
+        elif ke_frac <= 0.30:
             character = "torsion"
         else:
             character = "coupled"
+
+        w = (xi**2) * v[0] + (xi**3) * v[1]
+        theta = xi * v[2] + (xi**2) * v[3]
 
         modes.append(
             RayleighRitzMode(
@@ -232,20 +240,11 @@ def _classify_rr_modes(M: np.ndarray, K: np.ndarray, evals: np.ndarray, evecs: n
                 dominant_type=dominant,
                 character=character,
                 mode_label="",
+                w_interior_nodes=count_interior_sign_changes(w),
+                theta_interior_nodes=count_interior_sign_changes(theta),
             )
         )
-    import dataclasses
-
-    bending = sorted([m for m in modes if m.dominant_type == "bending"], key=lambda m: m.frequency_hz)
-    torsion = sorted([m for m in modes if m.dominant_type == "torsion"], key=lambda m: m.frequency_hz)
-    label_by_id: dict[int, str] = {}
-    for i, m in enumerate(bending, start=1):
-        label_by_id[id(m)] = f"{ordinals.get(i, f'{i}th')} bending"
-    for i, m in enumerate(torsion, start=1):
-        label_by_id[id(m)] = f"{ordinals.get(i, f'{i}th')} torsion"
-    return tuple(
-        dataclasses.replace(m, mode_label=label_by_id.get(id(m), f"mode_{m.mode_index}")) for m in modes
-    )
+    return relabel_modes_by_shape(modes)
 
 
 def solve_rayleigh_ritz(M: np.ndarray, K: np.ndarray, source: str) -> RayleighRitzResult:
@@ -255,12 +254,10 @@ def solve_rayleigh_ritz(M: np.ndarray, K: np.ndarray, source: str) -> RayleighRi
     return RayleighRitzResult(source=source, M=M.copy(), K=K.copy(), modes=modes)
 
 
-def solve_rayleigh_ritz_rebuilt() -> RayleighRitzResult:
+def solve_rayleigh_ritz_rebuilt() -> RayleighRitzResult | None:
     """Build M and K from thesis App. B parameters (p.23) and solve."""
     if wing_runtime.boundary_type() != "clamped":
-        raise NotImplementedError(
-            "Rayleigh–Ritz uses clamped-root shape functions; root_springs are not yet supported in RR"
-        )
+        return None
     M, K = build_rayleigh_ritz_matrices()
     return solve_rayleigh_ritz(M, K, source="rebuilt_from_app_b")
 
