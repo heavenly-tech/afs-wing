@@ -42,6 +42,6 @@ The parametric wing configuration will live under `wings/*.yaml` (planned PR **1
 
 ## Citing sources in a PR
 
-Use the form: *value* (source eq./table/page, comparison only if thesis). Example: `67.8 m/s open-loop flutter (thesis p.1, p.10; @andalaft2017afs; not tuned)`.
+Use the form: *value* (source eq./table/page, comparison only if thesis). Example: open-loop flutter speed from `common/thesis_data.py` with thesis page refs (@andalaft2017afs; not tuned).
 
 Bibliography entries live in **`common/refs.bib`**; Typst reports use `@key` and share the template bibliography in [`common/report-template.typ`](common/report-template.typ).

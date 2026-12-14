@@ -6,9 +6,9 @@ PDF_DIR := build/pdfs
 STAGES := 00-cad 01-structure 02-analytical 03-aero 04-flutter 05-control 06-actuator
 PDFS := $(addprefix $(PDF_DIR)/,$(addsuffix .pdf,$(STAGES)))
 
-.PHONY: all test results pdfs pdf clean
+.PHONY: all test results pdfs pdf verify-artifacts clean
 
-all: test pdfs
+all: test results pdfs verify-artifacts
 
 pdf: pdfs
 
@@ -31,6 +31,9 @@ $(PDF_DIR)/%.pdf: %/report.typ common/report-template.typ results | $(PDF_DIR)
 	$(TYPST) compile --root . --input build_date=$(BUILD_DATE) $< $@
 
 pdfs: $(PDFS)
+
+verify-artifacts:
+	$(PYTHON) scripts/verify-generated-artifacts.py
 
 clean:
 	rm -rf build/ 01-structure/out/ 02-analytical/out/

@@ -15,6 +15,7 @@
 #let m11_bd = val.rayleigh_ritz_matrices.m11_breakdown
 #let m33_bd = val.rayleigh_ritz_matrices.m33_breakdown
 #let rho_diag = val.rayleigh_ritz_matrices.implied_rho_a_scaling_diagnostic
+#let th_ref = data.thesis_reference.flutter
 
 #show: report.with(
   title: "Rayleigh–Ritz and beam FE modal analysis",
@@ -29,7 +30,7 @@ This report documents the **modal analysis** capability of afs-wing: a verified 
 *Binding modelling policy:*
 - *Thesis numbers are rough, plausible reference values, NOT ground truth.* We never tune structural or aerodynamic parameters to match thesis outputs.
 - *The corrected physics is the baseline.* For modal analysis the baseline is the 4-mode Rayleigh-Ritz model *rebuilt* directly from the thesis Appendix B section table ($M_"rebuilt"$, computed $M_(11) = #fmt(m11_bd.total_rebuilt, digits: 4)$), paired with the converged 1-D Beam FE and MYSTRAN SOL 103 models as higher-fidelity checks. Solving the thesis-printed $M$/$K$ matrices (thesis p.24) is retained strictly as a "reproduce the thesis arithmetic" diagnostic.
-- *Baseline decision carried forward:* Later stages (Stages 02–04) use $M_"rebuilt"$ (corrected physics) as the baseline; thesis-reported downstream numbers (such as open-loop flutter at 67.8 m/s and 30.3 Hz, thesis p.1, p.10, p.17) serve strictly as a comparison column.
+- *Baseline decision carried forward:* Later stages (Stages 02–04) use $M_"rebuilt"$ (corrected physics) as the baseline; thesis-reported downstream numbers (such as open-loop flutter at #fmt(th_ref.open_loop_flutter_speed_ms, digits: 1) m/s and #fmt(th_ref.open_loop_flutter_freq_hz, digits: 1) Hz; #th_ref.open_loop_flutter_speed_ref, #th_ref.open_loop_flutter_freq_ref) serve strictly as a comparison column.
 
 All computed numbers in this report are loaded directly from generated files (`results/summary.json`, which embeds `results/validation.json` and `results/convergence.json`) produced by `02-analytical/run.py` (imports FE/MYSTRAN from `01-structure/src/structure/`). Numbers taken from the original thesis are explicitly labelled with their thesis page reference.
 
@@ -355,7 +356,7 @@ The following modelling assumptions apply for modal analysis:
 ]
 
 Baseline decision carried forward:
-- *Corrected-physics baseline for Stages 02–04*: Later stages use the rebuilt Appendix B mass matrix $M_"rebuilt"$ (corrected physics, with converged 1-D Beam FE as higher-fidelity check) as the baseline. Thesis-reported aeroelastic and control outputs (e.g., 67.8 m/s and 30.3 Hz, thesis values p.1, p.10, p.17) serve strictly as a comparison column, while the thesis-printed $M$/$K$ (p.24) is retained only as an arithmetic diagnostic.
+- *Corrected-physics baseline for Stages 02–04*: Later stages use the rebuilt Appendix B mass matrix $M_"rebuilt"$ (corrected physics, with converged 1-D Beam FE as higher-fidelity check) as the baseline. Thesis-reported aeroelastic and control outputs (e.g., #fmt(th_ref.open_loop_flutter_speed_ms, digits: 1) m/s and #fmt(th_ref.open_loop_flutter_freq_hz, digits: 1) Hz; thesis reference only) serve strictly as a comparison column, while the thesis-printed $M$/$K$ (p.24) is retained only as an arithmetic diagnostic.
 
 Remaining open gaps:
 - *Unreproducible 3-D shell FE*: because rib layout, spar chordwise stations, and component material assignments are absent from the thesis (p.11–12), 3-D shell validation is not possible from the thesis document alone.

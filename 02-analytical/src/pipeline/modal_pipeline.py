@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import csv
 import json
+import os
+import shutil
 from pathlib import Path
 
 import matplotlib
@@ -19,6 +21,7 @@ import numpy as np
 from common.thesis_data import (
     ACTUATOR_MASS_POINT,
     PRINTED_MATRICES,
+    STAGE03_FLUTTER_TARGETS,
     THESIS_FE_MODEL_SUMMARY,
     THESIS_MODAL_TABLE5,
     WING_GEOMETRY,
@@ -38,9 +41,23 @@ from analytical.rayleigh_ritz import (
 )
 
 STAGE_DIR = Path(__file__).resolve().parents[2]
-RESULTS_DIR = STAGE_DIR / "results"
-FIGURES_DIR = STAGE_DIR / "figures"
-OUT_DIR = STAGE_DIR / "out" / "mystran"
+_REPO_ROOT = STAGE_DIR.parent
+_VERIFY_ROOT = os.environ.get("AFS_WING_VERIFY_ROOT")
+if _VERIFY_ROOT:
+    _vroot = Path(_VERIFY_ROOT)
+    RESULTS_DIR = _vroot / "02-analytical" / "results"
+    FIGURES_DIR = _vroot / "02-analytical" / "figures"
+    OUT_DIR = _vroot / "02-analytical" / "out" / "mystran"
+else:
+    RESULTS_DIR = STAGE_DIR / "results"
+    FIGURES_DIR = STAGE_DIR / "figures"
+    OUT_DIR = STAGE_DIR / "out" / "mystran"
+
+FIGURE_DATA_DIR = RESULTS_DIR / "figure_data"
+THESIS_REFERENCE_LABEL = (
+    "thesis reference (comparison only; from common/thesis_data.py; "
+    "never a solver input or model output)"
+)
 
 # Convergence sweep element counts (multiples of 3 so section boundaries at
 # 0.5 and 1.0 m are exact mesh nodes; N >= 6 also places a node at yA = 0.75 m).
@@ -350,18 +367,37 @@ def _write_comparison_md(rows: list[dict], path: Path) -> None:
         ]
         lines.append("| " + " | ".join(vals) + " |")
     lines.append("")
-    lines.append(
+    lines.append(_comparison_note(rows))
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _comparison_note(rows: list[dict]) -> str:
+    """Footer note for comparison.md; example Hz values come from the generated rows."""
+    if len(rows) < 2:
+        raise ValueError("comparison note needs at least two rows")
+    r0, r1 = rows[0], rows[1]
+    ex = (
+        f"(e.g. {r0['thesis_analytical_hz']:.1f} Hz called {r0['thesis_analytical_comment']} "
+        f"is paired here with {r0['mode_description']}; "
+        f"{r1['thesis_analytical_hz']:.1f} Hz called {r1['thesis_analytical_comment']} "
+        f"with {r1['mode_description']})"
+    )
+    return (
         "Note: Corrected physics (`RR rebuilt` from App. B, p.23) is the baseline, with "
         "`Beam FE converged` and `MYSTRAN` as higher-fidelity checks. `RR printed matrices` "
         "(thesis p.24) is a diagnostic check only. Thesis Table 5 (p.13) numbers are rough, "
         "plausible reference values, not ground truth; `% diff = (model - thesis) / thesis * 100`. "
         "Rows follow ascending physical frequency (strain-energy mode ID). Thesis Table 5 "
         "(p.13) lists the same four analytical eigenvalues with tentative \"possible ...\" "
-        "labels that often disagree with energy-based type (e.g. 16.9 Hz called possible "
-        "1st bending is paired here with 1st torsion; 49.7 Hz with 1st bending). Each thesis "
+        f"labels that often disagree with energy-based type {ex}. Each thesis "
         "value is matched to the printed-matrix eigenvalue index (parentheses = thesis wording)."
     )
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _write_figure_json(name: str, payload: dict) -> None:
+    FIGURE_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    out = FIGURE_DATA_DIR / f"{name}.json"
+    out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
 def _plot_mode_shapes_fe(fe_res: BeamFEResult, out_path: Path) -> None:
@@ -408,6 +444,24 @@ def _plot_mode_shapes_fe(fe_res: BeamFEResult, out_path: Path) -> None:
         f"Beam FE Mode Shapes (N={fe_res.n_elements} elements, consistent mass)\n"
         "Dotted vertical lines: section boundaries (0.5, 1.0 m); dash-dot: actuator (0.75 m)",
         fontsize=10.5,
+    )
+    series = {}
+    for label in ordered_labels:
+        m = fe_res.mode_by_label(label)
+        tip_scale = max(
+            float(np.max(np.abs(m.w))),
+            float(np.max(np.abs(c_half * m.theta))),
+            1e-12,
+        )
+        series[label] = {
+            "frequency_hz": float(m.frequency_hz),
+            "se_bending_pct": float(100.0 * m.se_bending_fraction),
+            "w_normalized": (m.w / tip_scale).tolist(),
+            "twist_c_half_normalized": ((c_half * m.theta) / tip_scale).tolist(),
+        }
+    _write_figure_json(
+        "mode_shapes_fe",
+        {"y_nodes_m": y.tolist(), "n_elements": fe_res.n_elements, "modes": series},
     )
     fig.savefig(out_path, dpi=200)
     plt.close(fig)
@@ -459,6 +513,18 @@ def _plot_mode_shapes_rr(
         ax.set_ylabel("Normalized displacement")
 
     fig.suptitle("Rayleigh-Ritz (4-mode, rebuilt) vs Converged Beam FE Mode Shapes", fontsize=10.5)
+    overlay = {}
+    for label in ordered_labels:
+        m_rr = rr_rebuilt.mode_by_label(label)
+        m_fe = fe_res.mode_by_label(label)
+        overlay[label] = {
+            "rr_frequency_hz": float(m_rr.frequency_hz),
+            "fe_frequency_hz": float(m_fe.frequency_hz),
+        }
+    _write_figure_json(
+        "mode_shapes_rr",
+        {"y_nodes_m": y.tolist(), "pair_frequencies_hz": overlay},
+    )
     fig.savefig(out_path, dpi=200)
     plt.close(fig)
 
@@ -510,6 +576,14 @@ def _plot_mesh_convergence(conv: dict, out_path: Path) -> None:
     ax2.legend(fontsize=8, loc="lower left")
 
     fig.suptitle("Beam FE (Consistent Mass) Mesh Convergence", fontsize=10.5)
+    _write_figure_json(
+        "mesh_convergence",
+        {
+            "meshes": meshes,
+            "chosen_n_elements": CHOSEN_N_ELEMENTS,
+            "records": conv["records"],
+        },
+    )
     fig.savefig(out_path, dpi=200)
     plt.close(fig)
 
@@ -553,6 +627,16 @@ def _plot_method_comparison(rows: list[dict], out_path: Path) -> None:
     ax.grid(True, axis="y", alpha=0.25)
     ax.legend(ncol=3, fontsize=7.8, loc="upper left", frameon=True)
 
+    _write_figure_json(
+        "method_comparison",
+        {
+            "mode_labels": labels,
+            "series": [
+                {"name": name, "values_hz": [float(v) for v in vals]}
+                for name, vals, _color in series
+            ],
+        },
+    )
     fig.savefig(out_path, dpi=200)
     plt.close(fig)
 
@@ -723,6 +807,11 @@ def run_all() -> dict:
         "comparison_table": comparison_rows,
         "validation": validation,
         "convergence": convergence,
+        "thesis_reference": {
+            "label": THESIS_REFERENCE_LABEL,
+            "modal_table5": THESIS_MODAL_TABLE5,
+            "flutter": STAGE03_FLUTTER_TARGETS,
+        },
         "assumptions": [
             "Spanwise section boundaries are taken as 0-0.5 m (inner), 0.5-1.0 m (middle), and 1.0-1.5 m (outer) per thesis Eq. 6 (p.8).",
             "Sectional mass density rhoA is distributed uniformly over chord x in [0, c], with the control surface modelled massless (thesis p.8).",
@@ -743,6 +832,11 @@ def run_all() -> dict:
     _plot_mode_shapes_rr(rr_rebuilt, fe_consistent, FIGURES_DIR / "mode_shapes_rr.png")
     _plot_mesh_convergence(convergence, FIGURES_DIR / "mesh_convergence.png")
     _plot_method_comparison(comparison_rows, FIGURES_DIR / "method_comparison.png")
+
+    if not _VERIFY_ROOT:
+        docs_assets = _REPO_ROOT / "docs" / "assets"
+        docs_assets.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(FIGURES_DIR / "mode_shapes_fe.png", docs_assets / "mode_shapes_fe.png")
 
     return summary
 

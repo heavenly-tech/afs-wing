@@ -6,10 +6,7 @@ Stage 04 will couple the Stage 01 corrected-physics structural baseline ($M_{\te
 
 **Goal**: compute the baseline open-loop flutter speed and frequency from the corrected physics and **compare against thesis values** (comparison column only; thesis values are rough, plausible reference values, not ground truth, and will not be matched by tuning). The thesis-printed matrices (p.24) may also be solved strictly as a "reproduce the thesis arithmetic" diagnostic.
 
-Thesis reference values (comparison column only):
-- Open-loop flutter speed: `67.8 m/s` (thesis value, p.1, p.10).
-- Open-loop flutter frequency: `30.3 Hz` (period `0.033 s`; thesis value, p.17).
-- Closed-loop stability: flutter-free over `0–100 m/s` (thesis value, p.1, p.14–15).
+Thesis reference values (comparison column only) are generated into [`results/targets.json`](results/targets.json) from `common/thesis_data.py` when you run `make results` (see `thesis_reference` / `targets` fields and page refs in that file).
 
 ## Contents
 

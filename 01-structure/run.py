@@ -4,15 +4,31 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from pathlib import Path
 
+import sys
+
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from common.output_paths import stage_figures_dir, stage_results_dir
 STAGE_DIR = Path(__file__).resolve().parent
-RESULTS_DIR = STAGE_DIR / "results"
-FIGURES_DIR = STAGE_DIR / "figures"
-SOURCE_RESULTS = ROOT / "02-analytical" / "results"
-SOURCE_FIGURES = ROOT / "02-analytical" / "figures"
+RESULTS_DIR = stage_results_dir(STAGE_DIR)
+FIGURES_DIR = stage_figures_dir(STAGE_DIR)
+_VERIFY = os.environ.get("AFS_WING_VERIFY_ROOT")
+SOURCE_RESULTS = (
+    Path(_VERIFY) / "02-analytical" / "results"
+    if _VERIFY
+    else ROOT / "02-analytical" / "results"
+)
+SOURCE_FIGURES = (
+    Path(_VERIFY) / "02-analytical" / "figures"
+    if _VERIFY
+    else ROOT / "02-analytical" / "figures"
+)
 
 FE_FIGURES = (
     "mesh_convergence.png",

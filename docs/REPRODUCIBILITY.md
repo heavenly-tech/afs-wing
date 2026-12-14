@@ -1,0 +1,35 @@
+# Regenerated results and CI drift checks
+
+All **model outputs** shown in README tables, Typst reports, and committed `results/` trees must come from running the pipeline (`make results` / `make all`). Thesis-reported numbers live only in `common/thesis_data.py` and appear in outputs as explicitly labeled **thesis reference** or comparison columns—never as solver inputs or as uncaptioned model results.
+
+## What `make all` runs
+
+1. `pytest` (structure + stage stubs).
+2. `make results` — `02-analytical/run.py` (modal pipeline, figures, `results/figure_data/*.json`), `01-structure/run.py` (structure slice), stage `targets.py` writers, `scripts/sync-readme-results.py` (README frequency block).
+3. `make pdfs` — Typst reports reading `results/*.json` / `csv()`.
+4. `scripts/verify-generated-artifacts.py` — regenerates into a temporary tree and compares to committed artifacts.
+
+## Tolerances (`scripts/verify-generated-artifacts.py`)
+
+| Artifact | Policy |
+| --- | --- |
+| `02-analytical/results/comparison.csv` | Computed Hz and % columns: **relative tolerance `1e-9`**. Columns whose names contain `thesis_`: **exact** (bit-identical after regeneration). |
+| `02-analytical/results/summary.json`, `validation.json`, `convergence.json` | Same numeric rules; thesis-reference subtrees (`thesis_reference`, `thesis_analytical_*`, `modal_table5`, printed-matrix diagnostics) **exact**. |
+| `02-analytical/results/comparison.md` | **Exact** text match after regeneration. |
+| `02-analytical/results/figure_data/*.json` | **Exact** JSON match (underlying plot series). PNG files under `figures/` are regenerated but **not** byte-compared in CI; drift is caught via `figure_data`. |
+| README `<!-- results:frequency-table:* -->` block | **Exact** match to `headline_table()` applied to `comparison.md`. |
+| `*/results/targets.json` (stages 03–06) | **Exact** JSON match (deterministic export from `thesis_data` + geometry-derived constants). |
+| `01-structure/results/structure_summary.json` | Same numeric rules as `summary.json` slice. |
+| MYSTRAN frequency fields (any path containing `mystran`) | **Relative tolerance `1e-5`** (platform/build sensitivity). |
+
+Constants are defined at the top of `scripts/verify-generated-artifacts.py` (`COMPUTED_RTOL`, `MYSTRAN_RTOL`).
+
+## Local workflow
+
+```bash
+make results          # refresh results/, figures/, README table
+make verify-artifacts # drift check only
+make all              # test + results + pdfs + verify
+```
+
+If `verify-generated-artifacts` fails, commit the updated `results/`, `figure_data/`, figures, and README block produced by `make results`—do not hand-edit numbers.

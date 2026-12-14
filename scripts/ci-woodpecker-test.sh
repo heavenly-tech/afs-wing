@@ -29,6 +29,4 @@ source "${ROOT}/scripts/ensure-mystran.sh"
 
 bash "${ROOT}/scripts/install-typst.sh" /usr/local
 
-make test
-make results
-bash "${ROOT}/scripts/ci-compile-pdfs.sh"
+make all

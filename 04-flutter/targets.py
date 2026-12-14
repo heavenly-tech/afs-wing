@@ -13,8 +13,10 @@ if str(ROOT) not in sys.path:
 
 from common.thesis_data import STAGE02_AERO_TARGETS, STAGE03_FLUTTER_TARGETS
 
+from common.output_paths import stage_results_dir
+
 STAGE_DIR = Path(__file__).resolve().parent
-RESULTS_DIR = STAGE_DIR / "results"
+RESULTS_DIR = stage_results_dir(STAGE_DIR)
 
 
 def get_targets() -> dict:
@@ -23,6 +25,8 @@ def get_targets() -> dict:
     return {
         "stage": "04-flutter",
         "status": "not_reproduced",
+        "thesis_reference_only": True,
+        "thesis_reference": STAGE03_FLUTTER_TARGETS,
         "targets": STAGE03_FLUTTER_TARGETS,
         "sweep": {
             "u_min_ms": STAGE02_AERO_TARGETS["u_min_ms"],

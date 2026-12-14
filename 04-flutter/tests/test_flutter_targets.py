@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
-
-import pytest
 
 
 def _load_targets_module():
@@ -19,11 +18,13 @@ def _load_targets_module():
 
 def test_stage03_targets_and_json_writer(tmp_path: Path) -> None:
     mod = _load_targets_module()
+    expected = mod.get_targets()
     out = tmp_path / "targets.json"
     data = mod.write_targets(out)
 
     assert out.exists()
-    assert data["status"] == "not_reproduced"
-    assert data["targets"]["open_loop_flutter_speed_ms"] == pytest.approx(67.8)
-    assert data["targets"]["open_loop_flutter_freq_hz"] == pytest.approx(30.3)
-    assert data["targets"]["closed_loop_flutter_free_max_ms"] == pytest.approx(100.0)
+    assert data == expected
+    reloaded = json.loads(out.read_text(encoding="utf-8"))
+    assert reloaded == expected
+    assert data["thesis_reference_only"] is True
+    assert data["thesis_reference"] == data["targets"]

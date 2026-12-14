@@ -19,8 +19,10 @@ from common.thesis_data import (
     WING_SECTIONS,
 )
 
+from common.output_paths import stage_results_dir
+
 STAGE_DIR = Path(__file__).resolve().parent
-RESULTS_DIR = STAGE_DIR / "results"
+RESULTS_DIR = stage_results_dir(STAGE_DIR)
 
 
 def get_targets() -> dict:

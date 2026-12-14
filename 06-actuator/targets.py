@@ -14,8 +14,10 @@ if str(ROOT) not in sys.path:
 
 from common.thesis_data import ACTUATOR_MASS_POINT, STAGE05_ACTUATOR_TARGETS
 
+from common.output_paths import stage_results_dir
+
 STAGE_DIR = Path(__file__).resolve().parent
-RESULTS_DIR = STAGE_DIR / "results"
+RESULTS_DIR = stage_results_dir(STAGE_DIR)
 
 
 def get_targets() -> dict:
@@ -48,17 +50,18 @@ def get_targets() -> dict:
             "a_t_required_for_tabulated_delta_mm": a_t_for_tabulated_delta_mm,
             "is_consistent": abs(delta_diff_deg) < 0.1,
             "baseline_policy": (
-                "Stage 05 uses the computed 16.1 deg (arctan(a_t / b_t)) as the "
-                "corrected-physics baseline; the thesis Table 3 value (20 deg, p.11) "
-                "is kept as a thesis comparison value only."
+                f"Stage 05 uses the computed {delta_computed_deg:.1f} deg (arctan(a_t / b_t)) "
+                f"as the corrected-physics baseline; the thesis Table 3 value "
+                f"({delta_tab} deg, p.11) is kept as a thesis comparison value only."
             ),
             "inconsistency_note": (
-                "Thesis Table 3 (p.11) lists a_t,max = +/-0.5 mm, b_t = 1.737 mm, "
-                "and delta_max = +/-20 deg, but from right-triangle horn kinematics "
-                "delta = arctan(a_t / b_t) = arctan(0.5 / 1.737) = 16.1 deg rather "
-                "than 20 deg (achieving 20 deg at a_t = 0.5 mm requires b_t = 1.374 mm). "
-                "Stage 05 adopts 16.1 deg as baseline and keeps 20 deg as the thesis "
-                "comparison value."
+                f"Thesis Table 3 (p.11) lists a_t,max = +/-{a_t} mm, b_t = {b_t} mm, "
+                f"and delta_max = +/-{delta_tab} deg, but from right-triangle horn kinematics "
+                f"delta = arctan(a_t / b_t) = {delta_computed_deg:.1f} deg rather "
+                f"than {delta_tab} deg (achieving {delta_tab} deg at a_t = {a_t} mm requires "
+                f"b_t = {b_t_for_tabulated_delta_mm:.3f} mm). "
+                f"Stage 05 adopts {delta_computed_deg:.1f} deg as baseline and keeps "
+                f"{delta_tab} deg as the thesis comparison value."
             ),
         },
     }

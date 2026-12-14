@@ -1000,6 +1000,79 @@
     },
     "max_chosen_vs_finest_pct": 0.0439749908766953
   },
+  "thesis_reference": {
+    "label": "thesis reference (comparison only; from common/thesis_data.py; never a solver input or model output)",
+    "modal_table5": {
+      "fe_nastran": {
+        "1st_bending": {
+          "hz": 21.1,
+          "thesis_label": "1st bending",
+          "comment": "",
+          "page_ref": "thesis p.13 (Table 5)"
+        },
+        "2nd_bending": {
+          "hz": 104.9,
+          "thesis_label": "2nd bending",
+          "comment": "",
+          "page_ref": "thesis p.13 (Table 5)"
+        },
+        "1st_torsion": {
+          "hz": 246.7,
+          "thesis_label": "'1st' torsion",
+          "comment": "torsion poorly captured (LE spar / TE motion)",
+          "page_ref": "thesis p.13 (Table 5)"
+        },
+        "2nd_torsion": {
+          "hz": 250.1,
+          "thesis_label": "'2nd' torsion",
+          "comment": "",
+          "page_ref": "thesis p.13 (Table 5)"
+        }
+      },
+      "analytical_rr_ascending": [
+        {
+          "rr_index": 1,
+          "thesis_table_order": "4th listed",
+          "hz": 16.9,
+          "thesis_comment": "possible 1st bending",
+          "page_ref": "thesis p.13 (Table 5)"
+        },
+        {
+          "rr_index": 2,
+          "thesis_table_order": "3rd listed",
+          "hz": 49.7,
+          "thesis_comment": "possible 1st torsion",
+          "page_ref": "thesis p.13 (Table 5)"
+        },
+        {
+          "rr_index": 3,
+          "thesis_table_order": "2nd listed",
+          "hz": 79.2,
+          "thesis_comment": "possible 2nd bending",
+          "page_ref": "thesis p.13 (Table 5)"
+        },
+        {
+          "rr_index": 4,
+          "thesis_table_order": "1st listed",
+          "hz": 386.5,
+          "thesis_comment": "possible 2nd torsion",
+          "page_ref": "thesis p.13 (Table 5)"
+        }
+      ]
+    },
+    "flutter": {
+      "open_loop_flutter_speed_ms": 67.8,
+      "open_loop_flutter_speed_ref": "thesis p.1, p.10",
+      "open_loop_flutter_freq_hz": 30.3,
+      "open_loop_flutter_period_s": 0.033,
+      "open_loop_flutter_freq_ref": "thesis p.17",
+      "closed_loop_flutter_free_min_ms": 0.0,
+      "closed_loop_flutter_free_max_ms": 100.0,
+      "closed_loop_ref": "thesis p.1, p.14-15 (Fig. 8-9)",
+      "flow_regime": "Incompressible (M < 0.3)",
+      "eigenvalue_solver_thesis": "MATLAB polyeig (Eq.2)"
+    }
+  },
   "assumptions": [
     "Spanwise section boundaries are taken as 0-0.5 m (inner), 0.5-1.0 m (middle), and 1.0-1.5 m (outer) per thesis Eq. 6 (p.8).",
     "Sectional mass density rhoA is distributed uniformly over chord x in [0, c], with the control surface modelled massless (thesis p.8).",

@@ -13,8 +13,10 @@ if str(ROOT) not in sys.path:
 
 from common.thesis_data import STAGE03_FLUTTER_TARGETS, STAGE04_CONTROL_TARGETS
 
+from common.output_paths import stage_results_dir
+
 STAGE_DIR = Path(__file__).resolve().parent
-RESULTS_DIR = STAGE_DIR / "results"
+RESULTS_DIR = stage_results_dir(STAGE_DIR)
 
 
 def get_targets() -> dict:
@@ -32,9 +34,10 @@ def get_targets() -> dict:
             "ssm_test_airspeed_ms": u_f_thesis * (ssm_pct / 100.0),
             "asm_test_airspeed_ms": u_f_thesis - asm_delta_u,
             "note": (
-                "Derived from the thesis open-loop flutter comparison value "
-                "(67.8 m/s, thesis p.1, p.10) for reference only; Stage 04 "
-                "baseline simulations will use the Stage 03 M_rebuilt flutter speed."
+                f"Derived from the thesis open-loop flutter comparison value "
+                f"({u_f_thesis} m/s, {STAGE03_FLUTTER_TARGETS['open_loop_flutter_speed_ref']}) "
+                "for reference only; Stage 04 baseline simulations will use the "
+                "Stage 03 M_rebuilt flutter speed."
             ),
         },
     }

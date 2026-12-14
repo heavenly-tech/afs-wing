@@ -25,7 +25,7 @@ Policy for all cases: build from stated physics; **never tune** to match literat
 | 2nd torsion | 80.08 | 62.79 | not run | 79.2 (possible 2nd bending) | +1.1% |
 | 2nd bending | 347.16 | 225.61 | not run | 386.5 (possible 2nd torsion) | -10.2% |
 
-Note: Corrected physics (`RR rebuilt` from App. B, p.23) is the baseline, with `Beam FE converged` and `MYSTRAN` as higher-fidelity checks. `RR printed matrices` (thesis p.24) is a diagnostic check only. Thesis Table 5 (p.13) numbers are rough, plausible reference values, not ground truth; `% diff = (model - thesis) / thesis * 100`. Rows follow ascending physical frequency (strain-energy mode ID). Thesis Table 5 (p.13) lists the same four analytical eigenvalues with tentative "possible ..." labels that often disagree with energy-based type (e.g. 16.9 Hz called possible 1st bending is paired here with 1st torsion; 49.7 Hz with 1st bending). Each thesis value is matched to the printed-matrix eigenvalue index (parentheses = thesis wording).
+Note: Corrected physics (`RR rebuilt` from App. B, p.23) is the baseline, with `Beam FE converged` and `MYSTRAN` as higher-fidelity checks. `RR printed matrices` (thesis p.24) is a diagnostic check only. Thesis Table 5 (p.13) numbers are rough, plausible reference values, not ground truth; `% diff = (model - thesis) / thesis * 100`. Rows follow ascending physical frequency (strain-energy mode ID). Thesis Table 5 (p.13) lists the same four analytical eigenvalues with tentative "possible ..." labels that often disagree with energy-based type (e.g. 16.9 Hz called possible 1st bending is paired here with 1st torsion; 49.7 Hz called possible 1st torsion with 1st bending). Each thesis value is matched to the printed-matrix eigenvalue index (parentheses = thesis wording).
 
 *Generated from `02-analytical/results/comparison.md` by `make results`; do not edit by hand.*
 <!-- results:frequency-table:end -->
@@ -172,13 +172,13 @@ bash scripts/ensure-mystran.sh && set -a && . ./.woodpecker-path.env && set +a
 make all
 ```
 
-**Outputs:** `02-analytical/results/comparison.md`, `build/pdfs/*.pdf`, README frequency block. **Tolerances:** same as validation bullets above. Without `mystran` locally, one pytest skips; CI builds MYSTRAN.
+**Outputs:** `02-analytical/results/comparison.md`, `build/pdfs/*.pdf`, README frequency block. **Drift check:** `make all` runs `scripts/verify-generated-artifacts.py`; numeric tolerances are in [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md). Without `mystran` locally, one pytest skips; CI builds MYSTRAN.
 
 ## References and bibliography
 
 Primary literature and software manuals: [`common/refs.bib`](common/refs.bib). Typst reports use `#bibliography` via [`common/report-template.typ`](common/report-template.typ). Verified vs omitted entries: [`docs/REFERENCE-VERIFICATION.md`](docs/REFERENCE-VERIFICATION.md).
 
-Bristol validation case provenance (comparison only): Andalaft 2017 @andalaft2017afs — geometry p.10/p.23, Table 5 p.13, matrices p.24, flutter **67.8 m/s** / **30.3 Hz** p.1/p.10/p.17, actuator Table 3 p.11.
+Bristol validation case provenance (comparison only): Andalaft 2017 @andalaft2017afs — geometry p.10/p.23, Table 5 p.13, matrices p.24, flutter thesis-reference values in generated `*/results/targets.json`, actuator Table 3 p.11. Input values and citations: [`docs/INPUTS.md`](docs/INPUTS.md). Regeneration tolerances: [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md).
 
 ## How to cite
 
