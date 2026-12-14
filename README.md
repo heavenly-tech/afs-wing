@@ -34,7 +34,7 @@ Paired FE mode shapes (converged 1-D beam, \(N=96\)):
 
 ![1st bending and torsion mode shapes from converged beam FE](docs/assets/mode_shapes_fe.png)
 
-Published PDFs (after merge to `main` with GitHub Pages on `gh-pages`): [https://heavenly-tech.github.io/afs-wing/](https://heavenly-tech.github.io/afs-wing/) — e.g. [modal analysis report](https://heavenly-tech.github.io/afs-wing/pdfs/02-analytical.pdf), [beam FE / MYSTRAN](https://heavenly-tech.github.io/afs-wing/pdfs/01-structure.pdf).
+**Typst reports** are published from **`main`** at [https://afs-wing.heavenly.cl](https://afs-wing.heavenly.cl) (e.g. [modal analysis](https://afs-wing.heavenly.cl/reports/02-analytical.pdf), [beam FE / MYSTRAN](https://afs-wing.heavenly.cl/reports/01-structure.pdf)). Build the same PDFs locally with `make all` (outputs under `build/pdfs/`).
 
 ## Pipeline (by capability)
 

@@ -1,0 +1,28 @@
+# Self-hosted report site (https://afs-wing.heavenly.cl). Push to main only (macmini).
+# TODO(infra): Woodpecker secrets/env — afs_wing_publish_secret, AFS_WING_PUBLISH_HOST,
+# AFS_WING_PUBLISH_USER, AFS_WING_PUBLISH_PATH (see scripts/publish-reports.sh).
+when:
+  - event: push
+    branch: [main]
+
+labels:
+  host: macmini
+
+steps:
+  - name: build-pdfs
+    image: python:3.12-slim
+    commands:
+      - bash scripts/ci-woodpecker-test.sh
+
+  - name: publish-reports
+    image: python:3.12-slim
+    environment:
+      AFS_WING_PUBLISH_SECRET:
+        from_secret: afs_wing_publish_secret
+      # TODO(infra): set in Woodpecker repo settings when host/path are finalized
+      AFS_WING_PUBLISH_HOST: "TODO_SET_AFS_WING_PUBLISH_HOST"
+      AFS_WING_PUBLISH_USER: "TODO_SET_AFS_WING_PUBLISH_USER"
+      AFS_WING_PUBLISH_PATH: "TODO_SET_AFS_WING_PUBLISH_PATH"
+    commands:
+      - apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends rsync openssh-client && rm -rf /var/lib/apt/lists/*
+      - bash scripts/publish-reports.sh
