@@ -1,8 +1,11 @@
 # Multi-arch manifest merge after native arm64 (macmini) + amd64 (omarchibald) builds.
-# Push to main / tags only; skips cleanly when ghcr_push_token is unset.
+# Tag events only. A missing ghcr_push_token does NOT skip cleanly: Woodpecker 3.x
+# validates every from_secret of every workflow whose `when` matches before any
+# step runs, and rejects the entire pipeline at compile time. Keep image builds
+# tag-only until the repo secret ghcr_push_token is added; then restore
+# push-to-main (and optional manual) on this file and the two image-build-*.yaml
+# workflows. Kaniko-per-arch + crane merge logic stays unchanged.
 when:
-  - event: push
-    branch: [main]
   - event: tag
 
 depends_on:

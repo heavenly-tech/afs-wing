@@ -152,11 +152,13 @@ Only **modal analysis** is implemented end-to-end today; other rows are scaffold
 | Pipeline | Runner | When |
 | --- | --- | --- |
 | [`pipeline.yaml`](.woodpecker/pipeline.yaml) | `host: macmini` (arm64) | **PRs** and branch **push** — pytest, MYSTRAN, `make results`, Typst PDFs |
-| [`publish.yaml`](.woodpecker/publish.yaml) | macmini | **`main` push** only → [afs-wing.heavenly.cl](https://afs-wing.heavenly.cl) (`site_deploy_key`; skips if unset) |
-| [`image-build-arm64.yaml`](.woodpecker/image-build-arm64.yaml) | macmini | `main` / **tags** — Kaniko → `ghcr.io/heavenly-tech/afs-wing` (native arm64) |
-| [`image-build-amd64.yaml`](.woodpecker/image-build-amd64.yaml) | `host: omarchibald` (amd64, shared) | `main` / **tags** only (**never PR**) — native amd64 Kaniko |
+| [`publish.yaml`](.woodpecker/publish.yaml) | macmini | **`main` push** only → [afs-wing.heavenly.cl](https://afs-wing.heavenly.cl) (`site_deploy_key`) |
+| [`image-build-arm64.yaml`](.woodpecker/image-build-arm64.yaml) | macmini | **tags** only — Kaniko → `ghcr.io/heavenly-tech/afs-wing` (native arm64) |
+| [`image-build-amd64.yaml`](.woodpecker/image-build-amd64.yaml) | `host: omarchibald` (amd64, shared) | **tags** only (**never PR / main push / manual**) — native amd64 Kaniko |
 | [`verify-amd64.yaml`](.woodpecker/verify-amd64.yaml) | `host: omarchibald` | **`main` push** or **manual** only (**never PR**) — step `amd64-make-all-verify`: `make all` + verify `--self-check` (60m timeout) |
-| [`image.yaml`](.woodpecker/image.yaml) | macmini | after both arch builds — **crane** manifest merge (`ghcr_push_token`; skips if unset) |
+| [`image.yaml`](.woodpecker/image.yaml) | macmini | **tags** only — after both arch builds, **crane** manifest merge (`ghcr_push_token`) |
+
+**Secrets / Woodpecker 3.x:** A missing `from_secret` does **not** skip a step — Woodpecker validates every secret of every workflow whose `when` matches and **rejects the whole pipeline at compile time**. Today the repo has `site_deploy_key` (used by `publish` on `main` push). Image workflows reference `ghcr_push_token`, which is **not** configured yet, so they are **tag-only** until that secret is added. After adding `ghcr_push_token` in the Woodpecker repo settings, restore `event: push` / `branch: [main]` (and optional `manual`) on the three image YAML files to publish images on main again. Kaniko-per-arch + manifest merge logic is unchanged.
 
 Container image: `ghcr.io/heavenly-tech/afs-wing` (multi-arch after merge). [`Dockerfile`](Dockerfile) builds natively on arm64 and amd64.
 

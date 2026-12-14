@@ -2,6 +2,10 @@
 
 All **model outputs** shown in README tables, Typst reports, and committed `results/` trees must come from running the pipeline (`make results` / `make all`). Thesis-reported numbers live only in `common/thesis_data.py` and appear in outputs as explicitly labeled **thesis reference** or comparison columns—never as solver inputs or as uncaptioned model results.
 
+## Woodpecker image publish (GHCR)
+
+Kaniko per-arch builds and the crane manifest merge (`.woodpecker/image-build-*.yaml`, `.woodpecker/image.yaml`) run on **tag events only**. Woodpecker 3.x rejects an entire push/PR/manual pipeline at compile time if any matched workflow references a missing `from_secret`; `ghcr_push_token` is not in the repo yet, so image workflows must not match `push` to `main` or `manual` until that secret exists. After adding `ghcr_push_token`, restore main-push `when` clauses on those three files (see comments in the YAML). Full CI layout: [README Build and CI](../README.md#build-and-ci).
+
 ## What `make all` runs
 
 1. `pytest` (structure + stage stubs).
