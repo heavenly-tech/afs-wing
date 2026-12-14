@@ -35,7 +35,8 @@ source "${ROOT}/scripts/ensure-mystran.sh"
 
 bash "${ROOT}/scripts/install-typst.sh" /usr/local
 
-git checkout -- README.md 2>/dev/null || true
+# Shared workspace may still hold edits from the legacy CI step.
+git reset --hard HEAD
 make all WING=thesis
 python3 "${ROOT}/scripts/verify-wing-thesis-build.py"
 ls -la build/thesis/pdfs/
