@@ -175,6 +175,18 @@ def _metric_field_segment(seg: str) -> bool:
     return False
 
 
+def _is_normalized_shape_key(key_path: str) -> bool:
+    """Mode-shape ordinates normalized to O(1), including twist_c_half_normalized."""
+    low = key_path.lower()
+    if "w_normalized" in low or "theta_normalized" in low:
+        return True
+    for part in low.removeprefix("$").lstrip(".").split("."):
+        seg = part.split("[", 1)[0]
+        if seg.endswith("_normalized"):
+            return True
+    return False
+
+
 def _is_derived_metric_key(key_path: str) -> bool:
     """Percent / relative-error / difference metrics between computed quantities."""
     tail = key_path.removeprefix("$").lstrip(".")
@@ -199,7 +211,7 @@ def _numeric_tolerances(key_path: str, *, hz_series_name: str | None = None) -> 
         return (MYSTRAN_RTOL, MYSTRAN_HZ_ATOL, "mystran_hz")
     if "mystran" in low and (_leaf_field(key_path).lower().endswith("_hz") or "mystran_hz" in low):
         return (MYSTRAN_RTOL, MYSTRAN_HZ_ATOL, "mystran_hz")
-    if "w_normalized" in low or "theta_normalized" in low:
+    if _is_normalized_shape_key(key_path):
         return (COMPUTED_RTOL, COMPUTED_SHAPE_ATOL, "computed_shape")
     return (COMPUTED_RTOL, COMPUTED_ATOL, "computed_physical")
 

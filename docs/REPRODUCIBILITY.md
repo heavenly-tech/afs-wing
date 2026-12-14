@@ -23,7 +23,7 @@ Constants at the top of `scripts/verify-generated-artifacts.py`:
 | **MYSTRAN physical** | `1e-5` | `1e-6` Hz | `mystran_hz`, MYSTRAN `values_hz` figure series, other MYSTRAN absolute frequencies. |
 | **Computed derived metric** | `1e-6` | see below | Percent / error / difference fields on computed inputs. |
 | **MYSTRAN derived metric** | `1e-5` | see below | Same field shapes when MYSTRAN participates (path or series name contains `mystran`). |
-| **Normalized shapes** | `1e-6` | `1e-4` | `w_normalized`, `theta_normalized` in `figure_data`. |
+| **Normalized shapes** | `1e-6` | `1e-4` | Any `*_normalized` mode-shape ordinate in `figure_data` (e.g. `w_normalized`, `theta_normalized`, `twist_c_half_normalized`). |
 | **Thesis literals** | `0` | `0` | `thesis_analytical_hz`, `thesis_reference`, `modal_table5`, etc. (exact). |
 
 ### Derived metrics (error propagation, one rule)
