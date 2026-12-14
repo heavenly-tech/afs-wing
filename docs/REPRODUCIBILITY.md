@@ -30,7 +30,7 @@ Constants at the top of `scripts/verify-generated-artifacts.py`:
 
 Any JSON/CSV leaf matching **metric type** (not a per-path list) uses an absolute floor in **percentage points** (pp):
 
-- Leaf ends with `_pct`, contains `rel_error`, starts with `pct_diff_` or `diff_`, contains `_vs_`, or contains `rel_diff`.
+- Any **dot segment** in the JSON path matches: suffix `_pct`, infix `_pct_`, `rel_error`, `rel_diff`, prefix `pct_diff_` / `diff_`, or `_vs_` together with `pct` / `diff` / `rel` in the same segment (not bare section names like `uniform_beam_vs_analytical`). Nested mode rows such as `chosen_vs_finest_pct.1st torsion` inherit the parent segment’s metric class.
 
 Input class sets `rtol_base` (`COMPUTED_RTOL` or `MYSTRAN_RTOL`). With **`METRIC_SAFETY = 5`**:
 

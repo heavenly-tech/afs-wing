@@ -160,20 +160,27 @@ def _uses_mystran_input_class(key_path: str, *, hz_series_name: str | None = Non
     return "mystran" in low
 
 
+def _metric_field_segment(seg: str) -> bool:
+    """True if a JSON object key names a derived metric field (not a mode label)."""
+    seg = seg.split("[", 1)[0].lower()
+    if seg.endswith("_pct") or "_pct_" in seg:
+        return True
+    if "rel_error" in seg or "rel_diff" in seg:
+        return True
+    if seg.startswith(("pct_diff_", "diff_")):
+        return True
+    if "_vs_" in seg:
+        # Comparison metrics (e.g. chosen_vs_finest_pct), not section keys like uniform_beam_vs_analytical.
+        return "pct" in seg or "diff" in seg or "rel" in seg
+    return False
+
+
 def _is_derived_metric_key(key_path: str) -> bool:
     """Percent / relative-error / difference metrics between computed quantities."""
-    leaf = _leaf_field(key_path).lower()
-    if leaf.endswith("_pct"):
-        return True
-    if "rel_error" in leaf:
-        return True
-    if leaf.startswith(("pct_diff_", "diff_")):
-        return True
-    if "_vs_" in leaf:
-        return True
-    if "rel_diff" in leaf:
-        return True
-    return False
+    tail = key_path.removeprefix("$").lstrip(".")
+    if not tail:
+        return False
+    return any(_metric_field_segment(part) for part in tail.split("."))
 
 
 def _numeric_tolerances(key_path: str, *, hz_series_name: str | None = None) -> tuple[float, float, str]:
