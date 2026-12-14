@@ -140,12 +140,17 @@ Only **modal analysis** is implemented end-to-end today; other rows are scaffold
 
 ## Build and CI
 
-**Woodpecker** ([ci.heavenly.cl](https://ci.heavenly.cl/repos/12), [`.woodpecker/`](.woodpecker/)) on `labels: { host: macmini }` (`linux/arm64`):
+**Woodpecker** ([ci.heavenly.cl](https://ci.heavenly.cl/repos/12), [`.woodpecker/`](.woodpecker/)) — untrusted repo: no privileged mode, host networking, or cache volumes.
 
-- `pipeline.yaml` — every push/PR: `scripts/ci-woodpecker-test.sh` → pytest, `make results`, Typst PDFs.
-- `gh-pages.yaml` — `push` to `main` or **manual**: PDFs → [`scripts/publish-gh-pages.sh`](scripts/publish-gh-pages.sh) (secret `gh_pages_deploy_key`; skips if unset).
+| Pipeline | Runner | When |
+| --- | --- | --- |
+| [`pipeline.yaml`](.woodpecker/pipeline.yaml) | `host: macmini` (arm64) | **PRs** and branch **push** — pytest, MYSTRAN, `make results`, Typst PDFs |
+| [`gh-pages.yaml`](.woodpecker/gh-pages.yaml) | macmini | `main` **push** or **manual** → GitHub Pages (`gh_pages_deploy_key`; skips if unset) |
+| [`image-build-arm64.yaml`](.woodpecker/image-build-arm64.yaml) | macmini | `main` / **tags** — Kaniko → `ghcr.io/heavenly-tech/afs-wing` (native arm64) |
+| [`image-build-amd64.yaml`](.woodpecker/image-build-amd64.yaml) | `host: omarchibald` (amd64, shared) | `main` / **tags** only (**never PR**) — native amd64 Kaniko |
+| [`image.yaml`](.woodpecker/image.yaml) | macmini | after both arch builds — **crane** manifest merge (`ghcr_push_token`; skips if unset) |
 
-PR pipelines: no privileged mode, host networking, or secrets.
+Container image: `ghcr.io/heavenly-tech/afs-wing` (multi-arch after merge). [`Dockerfile`](Dockerfile) builds natively on arm64 and amd64.
 
 ### Reproducible environment
 

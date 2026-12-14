@@ -23,5 +23,5 @@ tar -xJf "${WORKDIR}/typst.tar.xz" -C "${WORKDIR}"
 BIN="$(find "${WORKDIR}" -type f -name typst -perm -111 | head -1)"
 install -d "${PREFIX}/bin"
 install -m 0755 "${BIN}" "${PREFIX}/bin/typst"
-echo "Installed Typst ${VERSION} (${TYPST_ARCH}) to ${PREFIX}/bin/typst"
+echo "Installed Typst ${VERSION} (${TYPST_TRIPLE}) to ${PREFIX}/bin/typst"
 typst --version

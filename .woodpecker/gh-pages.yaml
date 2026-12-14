@@ -1,4 +1,4 @@
-# Publish component PDFs to GitHub Pages (gh-pages branch). Push + manual only.
+# Publish component PDFs to GitHub Pages (gh-pages branch). main push + manual only (macmini).
 when:
   - event: push
     branch: [main]

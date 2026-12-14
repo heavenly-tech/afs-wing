@@ -1,6 +1,8 @@
-# PR + branch CI (no secrets). Untrusted: no privileged, host network, or volumes.
+# Light CI: PRs and branch pushes on macmini (linux/arm64). MYSTRAN built in-repo; no secrets.
+# Heavy amd64 work lives in image-build-amd64.yaml (main/tags + omarchibald only).
 when:
-  - event: [push, pull_request]
+  - event: pull_request
+  - event: push
 
 labels:
   host: macmini

@@ -1,0 +1,17 @@
+# Native arm64 image → ghcr.io/heavenly-tech/afs-wing (Kaniko, unprivileged). Never on PRs.
+when:
+  - event: push
+    branch: [main]
+  - event: tag
+
+labels:
+  host: macmini
+
+steps:
+  - name: kaniko-arm64
+    image: gcr.io/kaniko-project/executor:v1.23.2
+    environment:
+      GHCR_PUSH_TOKEN:
+        from_secret: ghcr_push_token
+    commands:
+      - bash scripts/ci-kaniko-push.sh arm64

@@ -1,0 +1,17 @@
+# Native amd64 image on capacity-1 runner. Push to main / tags only — never pull_request.
+when:
+  - event: push
+    branch: [main]
+  - event: tag
+
+labels:
+  host: omarchibald
+
+steps:
+  - name: kaniko-amd64
+    image: gcr.io/kaniko-project/executor:v1.23.2
+    environment:
+      GHCR_PUSH_TOKEN:
+        from_secret: ghcr_push_token
+    commands:
+      - bash scripts/ci-kaniko-push.sh amd64

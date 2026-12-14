@@ -1,0 +1,22 @@
+# Multi-arch manifest merge after native arm64 (macmini) + amd64 (omarchibald) builds.
+# Push to main / tags only; skips cleanly when ghcr_push_token is unset.
+when:
+  - event: push
+    branch: [main]
+  - event: tag
+
+depends_on:
+  - image-build-arm64
+  - image-build-amd64
+
+labels:
+  host: macmini
+
+steps:
+  - name: manifest
+    image: gcr.io/go-containerregistry/crane:debug
+    environment:
+      GHCR_PUSH_TOKEN:
+        from_secret: ghcr_push_token
+    commands:
+      - bash scripts/ci-ghcr-manifest.sh

@@ -11,7 +11,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     make gcc g++ gfortran cmake git ca-certificates curl xz-utils \
-    libfreetype6 libpng16-16 \
+    libfreetype6 libpng16-16 fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
