@@ -386,7 +386,9 @@
       "diff_rr_rebuilt_vs_thesis_ana_pct": -8.9816085823353,
       "diff_mystran_vs_beam_fe_lumped_pct": 3.459809309705966e-06,
       "diff_mystran_vs_beam_fe_consistent_pct": -0.0011951876768800018,
-      "rr_rebuilt_ge_beam_fe": true
+      "rr_rebuilt_ge_beam_fe": true,
+      "rr_fe_mac": 0.9987640252836198,
+      "rr_rebuilt_mode_label": "1st torsion"
     },
     {
       "mode_description": "1st bending",
@@ -409,7 +411,9 @@
       "diff_rr_rebuilt_vs_thesis_ana_pct": -12.303353813312121,
       "diff_mystran_vs_beam_fe_lumped_pct": 8.577750441263829e-06,
       "diff_mystran_vs_beam_fe_consistent_pct": -0.00519587847853376,
-      "rr_rebuilt_ge_beam_fe": true
+      "rr_rebuilt_ge_beam_fe": true,
+      "rr_fe_mac": 0.9993614218917545,
+      "rr_rebuilt_mode_label": "1st bending"
     },
     {
       "mode_description": "2nd torsion",
@@ -432,7 +436,9 @@
       "diff_rr_rebuilt_vs_thesis_ana_pct": 1.1069270038426102,
       "diff_mystran_vs_beam_fe_lumped_pct": 7.315229002041642e-06,
       "diff_mystran_vs_beam_fe_consistent_pct": -0.019129097349405624,
-      "rr_rebuilt_ge_beam_fe": true
+      "rr_rebuilt_ge_beam_fe": true,
+      "rr_fe_mac": 0.9437405133181569,
+      "rr_rebuilt_mode_label": "2nd torsion"
     },
     {
       "mode_description": "2nd bending",
@@ -455,7 +461,9 @@
       "diff_rr_rebuilt_vs_thesis_ana_pct": -10.178416363835238,
       "diff_mystran_vs_beam_fe_lumped_pct": -1.3022979248184345e-05,
       "diff_mystran_vs_beam_fe_consistent_pct": -0.118141689101824,
-      "rr_rebuilt_ge_beam_fe": true
+      "rr_rebuilt_ge_beam_fe": true,
+      "rr_fe_mac": 0.9486755440236525,
+      "rr_rebuilt_mode_label": "2nd bending"
     }
   ]
 }

@@ -366,14 +366,30 @@ def _mode_vectors_svd(
     return vecs
 
 
+def _filter_physical_eigenvalues(evals: np.ndarray) -> np.ndarray:
+    """Drop spurious negative λ from stiff generalized pencils (platform/BLAS dependent)."""
+    evals = np.asarray(evals, dtype=float)
+    if evals.size == 0:
+        return evals
+    max_lam = float(np.max(evals))
+    if max_lam <= 0.0:
+        raise ValueError(f"No positive eigenvalue in beam FE spectrum (max={max_lam})")
+    eps_rel = 1e-10
+    floor = -eps_rel * max_lam
+    physical = evals[evals >= floor]
+    return np.maximum(physical, 0.0)
+
+
 def _generalized_eigh(
     K: np.ndarray,
     M: np.ndarray,
     n_modes: int,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Solve K v = λ M v; use eigvals_only when full eigh misorders stiff root-spring modes."""
-    evals_ref = eigh(K.copy(), M.copy(), eigvals_only=True, check_finite=False)
+    evals_raw = eigh(K.copy(), M.copy(), eigvals_only=True, check_finite=False)
+    evals_ref = _filter_physical_eigenvalues(evals_raw)
     n_avail = min(n_modes, len(evals_ref))
+    evals_ref = evals_ref[:n_avail]
     evals_try, vecs = eigh(K.copy(), M.copy(), check_finite=False)
     # scipy≥1.11 can return a bogus full spectrum when ‖K‖/‖M‖ is extreme (root_spring case).
     if not np.allclose(

@@ -255,13 +255,25 @@ def _resolve_rr_mode(
     fe_consistent: BeamFEResult,
     label: str,
 ) -> tuple[object, float]:
-    """Pick RR mode for FE row *label* by shape MAC (labels alone fail under mass perturbations)."""
+    """Pair RR to the FE row *label*: same mode_label when present, else best MAC.
+
+    Label pairing preserves the RR upper-bound property on the thesis baseline; MAC-only
+    pairing swaps 1st bending/torsion when RR nodal-line labels agree with FE but 1-D shape
+    MAC is misleading. MAC remains the fallback when the label is absent (perturbations).
+    """
     y_grid = np.asarray(fe_consistent.y_nodes, dtype=float)
     span_b = float(wing_runtime.geometry_or_default()["span_b"])
     m_fe = fe_consistent.mode_by_label(label)
-    m_rr, mac = best_mac_rr_mode(m_fe, rr_rebuilt.modes, y_grid=y_grid, span_b=span_b, label=label)
-    if m_rr is None:
-        raise KeyError(f"No RR mode matched FE label {label!r}")
+    try:
+        m_rr = rr_rebuilt.mode_by_label(label)
+    except KeyError:
+        m_rr, mac = best_mac_rr_mode(
+            m_fe, rr_rebuilt.modes, y_grid=y_grid, span_b=span_b, label=label
+        )
+        if m_rr is None:
+            raise KeyError(f"No RR mode matched FE label {label!r}")
+        return m_rr, mac
+    _, mac = best_mac_rr_mode(m_fe, (m_rr,), y_grid=y_grid, span_b=span_b, label=label)
     return m_rr, mac
 
 
