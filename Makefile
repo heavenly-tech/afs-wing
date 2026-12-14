@@ -45,7 +45,7 @@ wing-pdfs-staged:
 	@test -f build/$(WING)/structure_modal/results/summary.json || (echo "run wing-pipeline first"; exit 1)
 	mkdir -p build/$(WING)/pdfs
 	$(TYPST) compile --root build/$(WING)/structure_modal --input build_date=$(BUILD_DATE) \
-		-o build/$(WING)/pdfs/02-analytical.pdf 02-analytical/report.typ
+		02-analytical/report.typ build/$(WING)/pdfs/02-analytical.pdf
 
 $(PDF_DIR):
 	mkdir -p $(PDF_DIR)
