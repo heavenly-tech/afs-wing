@@ -116,6 +116,7 @@ def _compare_comparison_md(committed: Path, regen: Path) -> None:
         raise AssertionError(
             f"comparison.md line count {len(c_lines)} vs {len(r_lines)} (committed vs regen)"
         )
+    header_cells = _md_row_cells(c_lines[0]) if c_lines else []
     data_row_idx = 0
     for i, (c_line, r_line) in enumerate(zip(c_lines, r_lines)):
         if c_line == r_line:
@@ -135,7 +136,24 @@ def _compare_comparison_md(committed: Path, regen: Path) -> None:
         if c_cells[0] != r_cells[0]:
             raise AssertionError(f"comparison.md mode label mismatch line {i + 1}: {c_cells[0]!r}")
         for col, (c_cell, r_cell) in enumerate(c_cells[1:], start=1):
-            key = f"comparison.md[{data_row_idx}].col{col}"
+            header = header_cells[col].lower() if col < len(header_cells) else ""
+            if "mystran" in header:
+                field = "mystran_hz"
+            elif "beam fe" in header:
+                field = "beam_fe_converged_hz"
+            elif "rr baseline" in header:
+                field = "rr_baseline_hz"
+            elif "printed" in header:
+                field = "rr_printed_diagnostic_hz"
+            elif "thesis" in header:
+                field = "thesis_analytical_hz"
+            elif "%" in header and "printed" in header:
+                field = "pct_diff_rr_printed_vs_thesis_analytical"
+            elif "%" in header:
+                field = "pct_diff_rr_baseline_vs_thesis_analytical"
+            else:
+                field = f"col{col}"
+            key = f"comparison.md[{data_row_idx}].{field}"
             c_nums = _md_cell_floats(c_cell)
             r_nums = _md_cell_floats(r_cell)
             if len(c_nums) == len(r_nums) and c_nums:
