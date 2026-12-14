@@ -7,7 +7,6 @@ export PYTHONPATH="${ROOT}${PYTHONPATH:+:${PYTHONPATH}}"
 
 export DEBIAN_FRONTEND=noninteractive
 export AFS_WING_REQUIRE_MYSTRAN=1
-# Allow small MYSTRAN Hz drift across aarch64 vs committed baseline bytes.
 export AFS_WING_VERIFY_MYSTRAN_HZ_ATOL="${AFS_WING_VERIFY_MYSTRAN_HZ_ATOL:-0.05}"
 export AFS_WING_VERIFY_MYSTRAN_RTOL="${AFS_WING_VERIFY_MYSTRAN_RTOL:-1e-4}"
 apt-get update
@@ -36,10 +35,3 @@ bash "${ROOT}/scripts/install-typst.sh" /usr/local
 
 make all
 python3 "${ROOT}/scripts/verify-generated-artifacts.py" --self-check
-# Legacy make results may touch README; WING=thesis runs pytest git-clean.
-git checkout -- README.md 2>/dev/null || true
-echo "==> make all WING=thesis"
-make all WING=thesis
-echo "==> verify-wing-thesis-build"
-python3 "${ROOT}/scripts/verify-wing-thesis-build.py"
-echo "==> ci-woodpecker-test.sh complete"

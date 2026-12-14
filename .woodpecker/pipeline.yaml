@@ -13,3 +13,7 @@ steps:
     commands:
       - bash scripts/ci-woodpecker-test.sh
       - ls -la build/pdfs/
+  - name: wing-thesis-pipeline
+    image: python:3.12-slim
+    commands:
+      - bash scripts/ci-woodpecker-wing-thesis.sh
