@@ -321,7 +321,7 @@ def _compare_comparison_md(committed: Path, regen: Path) -> None:
         if c_cells[0] != r_cells[0]:
             _REPORT.record_other(f"comparison.md mode label mismatch line {i + 1}: {c_cells[0]!r}")
             continue
-        for col, (c_cell, r_cell) in enumerate(c_cells[1:], start=1):
+        for col, (c_cell, r_cell) in enumerate(zip(c_cells[1:], r_cells[1:]), start=1):
             header = header_cells[col].lower() if col < len(header_cells) else ""
             if "mystran" in header:
                 field = "mystran_hz"
