@@ -37,9 +37,10 @@ README_END = "<!-- results:frequency-table:end -->"
 
 def _leaf_field(key_path: str) -> str:
     """Terminal CSV column name or JSON object key in a dotted/json path."""
-    if "." in key_path:
-        return key_path.rsplit(".", 1)[-1]
-    return key_path
+    leaf = key_path.rsplit(".", 1)[-1] if "." in key_path else key_path
+    if "[" in leaf:
+        leaf = leaf.split("[", 1)[0]
+    return leaf
 
 
 def _is_computed_numeric_key(key_path: str) -> bool:
@@ -79,10 +80,10 @@ def _is_thesis_constant_key(key_path: str) -> bool:
         return True
     if "printed_p24" in leaf:
         return True
-    if "printed_matrix_targets" in low or "modal_table5" in low:
-        return True
     if "thesis_reference" in low or "thesis_nastran" in low or "thesis_fe_model" in low:
-        if leaf == "frequency_hz":
+        if leaf in ("frequency_hz", "hz"):
+            return True
+        if "flutter" in low and leaf.endswith(("_ms", "_hz", "_s")):
             return True
     return False
 
