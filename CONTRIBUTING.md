@@ -1,6 +1,6 @@
 # Contributing to afs-wing
 
-Thank you for extending this **open aeroservoelastic framework**. The goal is **visible, reproducible, and explained** work: parametric wing configs, traceable numbers, and primary sources in `common/refs.bib`. The Bristol thesis case (@andalaft2017afs) is one validation preset—not the definition of the project.
+Thank you for extending this **open aeroservoelastic framework**. The goal is **visible, reproducible, and explained** work: parametric wing configs, traceable numbers, and primary sources in `common/refs.bib`. The Bristol thesis case (*Active Flutter Suppression of a Cantilever Wing*, Andalaft 2017, Bristol MEng; BibTeX key `andalaft2017afs` in `common/refs.bib`) is one validation preset—not the definition of the project.
 
 ## Before you start
 

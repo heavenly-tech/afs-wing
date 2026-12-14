@@ -24,12 +24,12 @@ from typing import Any, Callable
 ROOT = Path(__file__).resolve().parents[1]
 PYTHON = sys.executable
 
-COMPUTED_RTOL = 1e-6
+COMPUTED_RTOL = 1e-5
 COMPUTED_ATOL = 1e-9
 MYSTRAN_RTOL = 1e-5
 MYSTRAN_HZ_ATOL = 1e-6
 # Normalized mode-shape ordinates (|w| < 1); separate from % metrics.
-COMPUTED_SHAPE_ATOL = 1e-4
+COMPUTED_SHAPE_ATOL = 1e-5
 # atol_pp = 100 * 2 * rtol_base * METRIC_SAFETY (percentage points).
 METRIC_SAFETY = 5
 

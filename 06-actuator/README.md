@@ -16,4 +16,4 @@ Run `make results` (or `python 06-actuator/targets.py`) to refresh **`results/ta
 
 - `targets.py`: exposes Stage 06 thesis actuator parameters from `common/thesis_data.py`, computes the kinematic baseline, and writes `results/targets.json`.
 - `report.typ`: stub report documenting goals, horn geometry, baseline decision, planned method, and missing data.
-- `tests/test_actuator_targets.py`: smoke test that `targets.py` runs and the JSON exports are internally consistent.
+- `tests/test_actuator_targets.py`: pytest **placeholder** (skipped until actuator limits are implemented).
