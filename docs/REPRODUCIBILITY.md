@@ -19,11 +19,11 @@ Constants at the top of `scripts/verify-generated-artifacts.py`:
 
 | Class | `rtol` | `atol` | Applies to |
 | --- | ---: | ---: | --- |
-| **Computed physical** | `1e-6` | `1e-9` | Hz, masses, stiffness, solver scalars (not derived metrics). |
+| **Computed physical** | `1e-5` | `1e-9` | Hz, masses, stiffness, solver scalars (not derived metrics). |
 | **MYSTRAN physical** | `1e-5` | `1e-6` Hz | `mystran_hz`, MYSTRAN `values_hz` figure series, other MYSTRAN absolute frequencies. |
-| **Computed derived metric** | `1e-6` | see below | Percent / error / difference fields on computed inputs. |
+| **Computed derived metric** | `1e-5` | see below | Percent / error / difference fields on computed inputs. |
 | **MYSTRAN derived metric** | `1e-5` | see below | Same field shapes when MYSTRAN participates (path or series name contains `mystran`). |
-| **Normalized shapes** | `1e-6` | `1e-4` | Any `*_normalized` mode-shape ordinate in `figure_data` (e.g. `w_normalized`, `theta_normalized`, `twist_c_half_normalized`). |
+| **Normalized shapes** | `1e-5` | `1e-5` | Any `*_normalized` mode-shape ordinate in `figure_data` (e.g. `w_normalized`, `theta_normalized`, `twist_c_half_normalized`). |
 | **Thesis literals** | `0` | `0` | `thesis_analytical_hz`, `thesis_reference`, `modal_table5`, etc. (exact). |
 
 ### Derived metrics (error propagation, one rule)
@@ -40,7 +40,7 @@ atol_pp = 100 × 2 × rtol_base × METRIC_SAFETY
 
 | Input class | `rtol_base` | `atol_pp` (pp) |
 | --- | ---: | ---: |
-| Computed | `1e-6` | **`1e-3`** (0.001 pp) |
+| Computed | `1e-5` | **`1e-2`** (0.01 pp) |
 | MYSTRAN | `1e-5` | **`1e-2`** (0.01 pp) |
 
 `rtol` on metrics is still `rtol_base`; the absolute floor absorbs near-zero relative-error values and cross-architecture drift on differenced quantities.

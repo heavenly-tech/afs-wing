@@ -171,6 +171,7 @@ Only **modal analysis** is implemented end-to-end today; other rows are scaffold
 | [`publish.yaml`](.woodpecker/publish.yaml) | macmini | **`main` push** only → [afs-wing.heavenly.cl](https://afs-wing.heavenly.cl) (`site_deploy_key`; skips if unset) |
 | [`image-build-arm64.yaml`](.woodpecker/image-build-arm64.yaml) | macmini | `main` / **tags** — Kaniko → `ghcr.io/heavenly-tech/afs-wing` (native arm64) |
 | [`image-build-amd64.yaml`](.woodpecker/image-build-amd64.yaml) | `host: omarchibald` (amd64, shared) | `main` / **tags** only (**never PR**) — native amd64 Kaniko |
+| [`verify-amd64.yaml`](.woodpecker/verify-amd64.yaml) | `host: omarchibald` | **`main` push** or **manual** only (**never PR**) — step `amd64-make-all-verify`: `make all` + verify `--self-check` (60m timeout) |
 | [`image.yaml`](.woodpecker/image.yaml) | macmini | after both arch builds — **crane** manifest merge (`ghcr_push_token`; skips if unset) |
 
 Container image: `ghcr.io/heavenly-tech/afs-wing` (multi-arch after merge). [`Dockerfile`](Dockerfile) builds natively on arm64 and amd64.

@@ -31,3 +31,4 @@ source "${ROOT}/scripts/ensure-mystran.sh"
 bash "${ROOT}/scripts/install-typst.sh" /usr/local
 
 make all
+python3 "${ROOT}/scripts/verify-generated-artifacts.py" --self-check

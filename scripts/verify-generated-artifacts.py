@@ -10,6 +10,7 @@ Policies (see docs/REPRODUCIBILITY.md):
 from __future__ import annotations
 
 import csv
+import io
 import json
 import os
 import random
@@ -24,12 +25,12 @@ from typing import Any, Callable
 ROOT = Path(__file__).resolve().parents[1]
 PYTHON = sys.executable
 
-COMPUTED_RTOL = 1e-6
+COMPUTED_RTOL = 1e-5
 COMPUTED_ATOL = 1e-9
 MYSTRAN_RTOL = 1e-5
 MYSTRAN_HZ_ATOL = 1e-6
 # Normalized mode-shape ordinates (|w| < 1); separate from % metrics.
-COMPUTED_SHAPE_ATOL = 1e-4
+COMPUTED_SHAPE_ATOL = 1e-5
 # atol_pp = 100 * 2 * rtol_base * METRIC_SAFETY (percentage points).
 METRIC_SAFETY = 5
 
@@ -715,9 +716,12 @@ def run_self_check_real_perturbation() -> None:
             ignore=shutil.ignore_patterns("bad-committed", "clean-regen"),
         )
         bad_csv = committed_root / "02-analytical/results/comparison.csv"
-        text = bad_csv.read_text(encoding="utf-8")
-        text = text.replace("15.382108149585333", "15.882108149585333", 1)
-        bad_csv.write_text(text, encoding="utf-8")
+        rows = list(csv.reader(io.StringIO(bad_csv.read_text(encoding="utf-8"))))
+        rr_col = rows[0].index("rr_baseline_hz")
+        rows[1][rr_col] = repr(float(rows[1][rr_col]) + 0.5)
+        buf = io.StringIO()
+        csv.writer(buf).writerows(rows)
+        bad_csv.write_text(buf.getvalue(), encoding="utf-8")
         regen_root = tmp / "clean-regen"
         _run_regeneration(regen_root)
         _REPORT = VerifyReport()

@@ -15,4 +15,4 @@ Thesis reference values (comparison column only):
 
 - `targets.py`: exposes Stage 05 thesis control reference values from `common/thesis_data.py` and writes `results/targets.json`.
 - `report.typ`: stub report documenting goals, planned method, thesis reference values (comparison column only), planned validation, and assumptions.
-- `tests/test_control_targets.py`: smoke test for `targets.py`.
+- `tests/test_control_targets.py`: pytest **placeholder** (skipped until control is implemented).
