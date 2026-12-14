@@ -59,10 +59,10 @@
     "all_monotonic": false,
     "all_monotonic_from_n6": true,
     "chosen_vs_finest_pct": {
-      "1st bending": 0.0006798829131338673,
       "1st torsion": 0.0002323683965756787,
-      "2nd bending": 0.0439749908766953,
-      "2nd torsion": 0.004308927641386068
+      "1st bending": 0.0006798829131338673,
+      "2nd torsion": 0.004308927641386068,
+      "2nd bending": 0.0439749908766953
     },
     "max_chosen_vs_finest_pct": 0.0439749908766953
   },

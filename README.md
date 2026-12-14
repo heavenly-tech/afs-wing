@@ -20,12 +20,12 @@ Policy for all cases: build from stated physics; **never tune** to match literat
 
 | Mode | RR rebuilt (baseline, Hz) | Beam FE (Hz) | MYSTRAN (Hz) | Thesis analytical (Hz, comparison) | % diff vs thesis |
 | --- | ---: | ---: | ---: | --- | ---: |
-| 1st bending | 43.59 | 42.53 | not run | 49.7 (possible 1st torsion) | -12.3% |
 | 1st torsion | 15.38 | 14.98 | not run | 16.9 (possible 1st bending) | -9.0% |
-| 2nd bending | 347.16 | 225.61 | not run | 386.5 (possible 2nd torsion) | -10.2% |
+| 1st bending | 43.59 | 42.53 | not run | 49.7 (possible 1st torsion) | -12.3% |
 | 2nd torsion | 80.08 | 62.79 | not run | 79.2 (possible 2nd bending) | +1.1% |
+| 2nd bending | 347.16 | 225.61 | not run | 386.5 (possible 2nd torsion) | -10.2% |
 
-Note: Corrected physics (`RR rebuilt` from App. B, p.23) is the baseline, with `Beam FE converged` and `MYSTRAN` as higher-fidelity checks. `RR printed matrices` (thesis p.24) is a diagnostic check only. Thesis Table 5 (p.13) numbers are rough, plausible reference values, not ground truth; `% diff = (model - thesis) / thesis * 100`. Modes are paired by physical type and order from eigenvector energy (1st torsion < 1st bending < 2nd torsion < 2nd bending), with each thesis analytical value matched to its printed-matrix eigenvalue index (thesis wording in parentheses).
+Note: Corrected physics (`RR rebuilt` from App. B, p.23) is the baseline, with `Beam FE converged` and `MYSTRAN` as higher-fidelity checks. `RR printed matrices` (thesis p.24) is a diagnostic check only. Thesis Table 5 (p.13) numbers are rough, plausible reference values, not ground truth; `% diff = (model - thesis) / thesis * 100`. Rows follow ascending physical frequency (strain-energy mode ID). Thesis Table 5 (p.13) lists the same four analytical eigenvalues with tentative "possible ..." labels that often disagree with energy-based type (e.g. 16.9 Hz called possible 1st bending is paired here with 1st torsion; 49.7 Hz with 1st bending). Each thesis value is matched to the printed-matrix eigenvalue index (parentheses = thesis wording).
 
 *Generated from `02-analytical/results/comparison.md` by `make results`; do not edit by hand.*
 <!-- results:frequency-table:end -->

@@ -48,12 +48,14 @@ OUT_DIR = STAGE_DIR / "out" / "mystran"
 CONVERGENCE_MESHES = (3, 6, 12, 24, 48, 96, 192)
 CHOSEN_N_ELEMENTS = 96
 
-# The 4 physical mode types compared across models
+# The 4 physical mode types compared across models (ascending frequency on this wing:
+# 1st torsion < 1st bending < 2nd torsion < 2nd bending; thesis Table 5, p.13, lists
+# the same eigenvalues with often-swapped "possible ..." wording).
 PAIRED_MODE_SPECS = (
-    ("1st bending", "1st_bending"),
     ("1st torsion", "1st_torsion"),
-    ("2nd bending", "2nd_bending"),
+    ("1st bending", "1st_bending"),
     ("2nd torsion", "2nd_torsion"),
+    ("2nd bending", "2nd_bending"),
 )
 
 
@@ -353,9 +355,11 @@ def _write_comparison_md(rows: list[dict], path: Path) -> None:
         "`Beam FE converged` and `MYSTRAN` as higher-fidelity checks. `RR printed matrices` "
         "(thesis p.24) is a diagnostic check only. Thesis Table 5 (p.13) numbers are rough, "
         "plausible reference values, not ground truth; `% diff = (model - thesis) / thesis * 100`. "
-        "Modes are paired by physical type and order from eigenvector energy "
-        "(1st torsion < 1st bending < 2nd torsion < 2nd bending), with each thesis analytical "
-        "value matched to its printed-matrix eigenvalue index (thesis wording in parentheses)."
+        "Rows follow ascending physical frequency (strain-energy mode ID). Thesis Table 5 "
+        "(p.13) lists the same four analytical eigenvalues with tentative \"possible ...\" "
+        "labels that often disagree with energy-based type (e.g. 16.9 Hz called possible "
+        "1st bending is paired here with 1st torsion; 49.7 Hz with 1st bending). Each thesis "
+        "value is matched to the printed-matrix eigenvalue index (parentheses = thesis wording)."
     )
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 

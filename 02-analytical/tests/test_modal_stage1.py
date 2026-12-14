@@ -247,6 +247,18 @@ def test_m11_and_m33_breakdown_and_implied_scaling_diagnostic() -> None:
     assert diag["abs_factor_difference"] > 0.1
 
 
+def test_paired_modes_ascend_torsion_before_bending() -> None:
+    """Fundamental mode is 1st torsion (~15 Hz); thesis Table 5 p.13 mislabels 16.9 Hz as possible 1st bending."""
+    rr = solve_rayleigh_ritz_rebuilt()
+    torsion = rr.mode_by_label("1st torsion")
+    bending = rr.mode_by_label("1st bending")
+    assert torsion.frequency_hz < bending.frequency_hz
+    assert torsion.se_bending_fraction < 0.5
+    assert bending.se_bending_fraction > 0.5
+    assert torsion.frequency_hz == pytest.approx(15.38, rel=0.02)
+    assert bending.frequency_hz == pytest.approx(43.59, rel=0.02)
+
+
 def test_comparison_table_columns_and_pct_diff_convention(tmp_path: Path) -> None:
     """Comparison CSV and MD place baseline first with exact column order and % diff formula."""
     rr_rebuilt = solve_rayleigh_ritz_rebuilt()
