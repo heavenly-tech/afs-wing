@@ -14,6 +14,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -94,6 +95,56 @@ def _load_json(path: Path) -> Any:
 def _compare_text(path: Path, committed: Path) -> None:
     if path.read_text(encoding="utf-8") != committed.read_text(encoding="utf-8"):
         raise AssertionError(f"text mismatch: {committed}")
+
+
+def _md_row_cells(line: str) -> list[str]:
+    line = line.strip()
+    if not line.startswith("|"):
+        return []
+    return [cell.strip() for cell in line.strip("|").split("|")]
+
+
+def _md_cell_floats(cell: str) -> list[float]:
+    return [float(m) for m in re.findall(r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?", cell)]
+
+
+def _compare_comparison_md(committed: Path, regen: Path) -> None:
+    """Rounded markdown table may differ across arch; compare numerics with solver tolerances."""
+    c_lines = committed.read_text(encoding="utf-8").splitlines()
+    r_lines = regen.read_text(encoding="utf-8").splitlines()
+    if len(c_lines) != len(r_lines):
+        raise AssertionError(
+            f"comparison.md line count {len(c_lines)} vs {len(r_lines)} (committed vs regen)"
+        )
+    data_row_idx = 0
+    for i, (c_line, r_line) in enumerate(zip(c_lines, r_lines)):
+        if c_line == r_line:
+            continue
+        c_cells = _md_row_cells(c_line)
+        r_cells = _md_row_cells(r_line)
+        if not c_cells or not r_cells:
+            if c_line != r_line:
+                raise AssertionError(f"comparison.md prose mismatch line {i + 1}")
+            continue
+        if c_cells[0].startswith("---"):
+            if c_line != r_line:
+                raise AssertionError("comparison.md header separator mismatch")
+            continue
+        if len(c_cells) != len(r_cells):
+            raise AssertionError(f"comparison.md column count mismatch line {i + 1}")
+        if c_cells[0] != r_cells[0]:
+            raise AssertionError(f"comparison.md mode label mismatch line {i + 1}: {c_cells[0]!r}")
+        for col, (c_cell, r_cell) in enumerate(c_cells[1:], start=1):
+            key = f"comparison.md[{data_row_idx}].col{col}"
+            c_nums = _md_cell_floats(c_cell)
+            r_nums = _md_cell_floats(r_cell)
+            if len(c_nums) == len(r_nums) and c_nums:
+                for j, (a, b) in enumerate(zip(c_nums, r_nums)):
+                    _compare_float(a, b, key_path=f"{key}[{j}]")
+                continue
+            if c_cell != r_cell:
+                raise AssertionError(f"comparison.md text mismatch at {key}: {c_cell!r} vs {r_cell!r}")
+        data_row_idx += 1
 
 
 def _compare_csv(committed: Path, regen: Path) -> None:
@@ -205,7 +256,10 @@ def main() -> None:
             if name.endswith(".csv"):
                 _compare_csv(committed_path, regen_path)
             elif name.endswith(".md"):
-                _compare_text(regen_path, committed_path)
+                if name == "comparison.md":
+                    _compare_comparison_md(committed_path, regen_path)
+                else:
+                    _compare_text(regen_path, committed_path)
             else:
                 _compare_json(_load_json(committed_path), _load_json(regen_path))
 
