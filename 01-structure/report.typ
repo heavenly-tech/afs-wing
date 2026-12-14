@@ -6,14 +6,14 @@
 #let cmp = data.comparison_table
 
 #show: report.with(
-  title: "01-structure: 1-D Beam FE and MYSTRAN SOL 103",
-  subtitle: "Converged cantilever beam model and open-source Nastran-compatible cross-check",
-  stage: "01-structure",
+  title: "Coupled beam finite elements and MYSTRAN modal analysis",
+  subtitle: "Converged 1-D bending–torsion beam and open-source Nastran-compatible cross-check",
+  stage: "Finite-element modal analysis",
 )
 
 = Purpose
 
-This report documents the **structural finite-element** branch of Stage 1: the converged 1-D coupled bending–torsion beam model and MYSTRAN SOL 103 modal cross-check @mystran2024solver. A planned solid-FE cross-check uses CalculiX @calculix2024solver on meshes from `00-cad`. The 4-mode Rayleigh–Ritz baseline (`M_rebuilt`) and full validation narrative live in `02-analytical/report.pdf`. Thesis geometry and comparison frequencies cite @andalaft2017afs (Table 5, p.13).
+This report documents the **finite-element modal** branch of afs-wing: the converged 1-D coupled bending–torsion beam model and MYSTRAN SOL 103 cross-check @mystran2024solver. A planned solid-FE cross-check uses CalculiX @calculix2024solver on meshes from wing CAD. The Rayleigh–Ritz reduced-order model and full validation narrative are in `02-analytical/report.pdf`. The current wing preset uses the Bristol validation case @andalaft2017afs (Table 5, p.13 — comparison only).
 
 Values are loaded from `results/structure_summary.json` (from `01-structure/run.py` after `02-analytical/run.py`).
 

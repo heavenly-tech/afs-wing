@@ -69,7 +69,7 @@
       set text(size: 8.5pt, fill: luma(100))
       grid(
         columns: (1fr, auto),
-        [afs-wing project],
+        [afs-wing],
         [Page #counter(page).display("1 / 1", both: true)],
       )
     },
@@ -128,7 +128,7 @@
     }
     #v(6pt)
     #text(size: 9pt, fill: luma(80))[
-      flutter-suppression project #h(1.2em) | #h(1.2em) Built #build_date
+      afs-wing #h(1.2em) | #h(1.2em) Built #build_date
     ]
   ]
 

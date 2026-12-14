@@ -5,14 +5,14 @@
 #let drv = data.derived_from_thesis_flutter_target
 
 #show: report.with(
-  title: "Stage 05: Active Flutter Suppression Control",
-  subtitle: "Stub report — planned speed-scheduled LQR / LQG design and thesis reference values (comparison only)",
-  stage: "Stage 05 — 05-control",
+  title: "Active flutter suppression — controller comparison",
+  subtitle: "Planning stub — LQR/LQG and robust designs under actuator limits",
+  stage: "Control synthesis",
 )
 
 = Purpose
 
-Stage 05 will synthesize and verify closed-loop active flutter suppression controllers on the Stage 01–03 corrected-physics baseline ($M_"rebuilt"$ from Appendix B and its computed open-loop flutter speed $U_f$) @andalaft2017afs, starting with the thesis's speed-scheduled LQR formulation and extending it to an output-feedback LQG controller with formal controllability, observability, and robustness checks. Planned robust designs reference @skogestad2005multivariable and @zhou1998robust. The goal is to evaluate control authority and gust rejection from the corrected physics and compare the resulting metrics against the thesis-reported values (e.g., #fmt(t.ssm_min_control_rate_deg_s, digits: 1) deg/s at $R times #fmt(t.ssm_r_scale_min_rate, digits: 0)$, thesis p.1, p.16) as a comparison column only—thesis numbers are rough, plausible reference values, not ground truth, and will never be matched by tuning. This document is a planning stub; no controller gains or gust responses have been computed yet.
+The control-synthesis capability will synthesize and verify closed-loop active flutter suppression controllers on the Stage 01–03 corrected-physics baseline ($M_"rebuilt"$ from Appendix B and its computed open-loop flutter speed $U_f$) @andalaft2017afs, starting with the thesis's speed-scheduled LQR formulation and extending it to an output-feedback LQG controller with formal controllability, observability, and robustness checks. Planned robust designs reference @skogestad2005multivariable and @zhou1998robust. The goal is to evaluate control authority and gust rejection from the corrected physics and compare the resulting metrics against the thesis-reported values (e.g., #fmt(t.ssm_min_control_rate_deg_s, digits: 1) deg/s at $R times #fmt(t.ssm_r_scale_min_rate, digits: 0)$, thesis p.1, p.16) as a comparison column only—thesis numbers are rough, plausible reference values, not ground truth, and will never be matched by tuning. This document is a planning stub; no controller gains or gust responses have been computed yet.
 
 = Thesis reference
 

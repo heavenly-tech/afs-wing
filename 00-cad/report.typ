@@ -1,16 +1,16 @@
 #import "/common/report-template.typ": report
 
 #show: report.with(
-  title: "00-cad: Parametric Wing Solid Model",
-  subtitle: "Planning stub — build123d/CadQuery and Gmsh export",
-  stage: "00-cad",
+  title: "Parametric wing solid model and mesh export",
+  subtitle: "Planning stub — build123d/CadQuery and Gmsh",
+  stage: "Wing geometry",
 )
 
 = Planned work
 
 This component will host the parametric CAD for the Bristol AFS cantilever wing @andalaft2017afs and exports for downstream solid FE (MYSTRAN @mystran2024solver via pyNastran, CalculiX @calculix2024solver cross-check). No CAD or mesh files are committed yet.
 
-= Inputs (thesis comparison only)
+= Wing preset inputs (Bristol validation case — comparison)
 
 - Airfoil: NACA 0020, unswept, untapered.
 - Semi-span $b = 1.5$ m, chord $c = 0.50$ m (thesis p.10–11).

@@ -17,18 +17,18 @@
 #let rho_diag = val.rayleigh_ritz_matrices.implied_rho_a_scaling_diagnostic
 
 #show: report.with(
-  title: "Stage 01: Structural Modal Analysis",
-  subtitle: "Cantilever wing natural frequencies and mode shapes — Rayleigh-Ritz (baseline), 1-D Beam FE, and MYSTRAN SOL 103",
-  stage: "02-analytical (Stage 1 baseline)",
+  title: "Rayleigh–Ritz and beam FE modal analysis",
+  subtitle: "Natural frequencies and mode shapes — reduced-order model, converged 1-D beam FE, and MYSTRAN SOL 103",
+  stage: "Modal analysis",
 )
 
 = Purpose
 
-This report documents the Stage 01 structural modal analysis for the open-tools rebuild of the cantilever wing studied in @andalaft2017afs. The goal of Stage 01 is to establish a verified, physically consistent baseline for the wing's mass matrix $M$, stiffness matrix $K$, natural frequencies, and coupled bending-torsion mode shapes before introducing quasi-steady aerodynamics (Stage 03, @katzplotkin2001lowspeed; planned unsteady corrections @theodorsen1935naca496, @wagner1925dynamic) and flutter analysis (Stage 04).
+This report documents the **modal analysis** capability of afs-wing: a verified mass matrix $M$, stiffness matrix $K$, natural frequencies, and coupled bending–torsion mode shapes for a configured cantilever wing. The present run uses the Bristol AFS validation case @andalaft2017afs (rough reference numbers only). The same pipeline will consume `wings/*.yaml` presets. Results feed quasi-steady aerodynamics (@katzplotkin2001lowspeed; planned @theodorsen1935naca496, @wagner1925dynamic) and flutter analysis (@goland1945flutter, @albano1969dlm).
 
 *Binding modelling policy:*
 - *Thesis numbers are rough, plausible reference values, NOT ground truth.* We never tune structural or aerodynamic parameters to match thesis outputs.
-- *The corrected physics is the baseline.* For Stage 01 the baseline is the 4-mode Rayleigh-Ritz model *rebuilt* directly from the thesis Appendix B section table ($M_"rebuilt"$, computed $M_(11) = #fmt(m11_bd.total_rebuilt, digits: 4)$), paired with the converged 1-D Beam FE and MYSTRAN SOL 103 models as higher-fidelity checks. Solving the thesis-printed $M$/$K$ matrices (thesis p.24) is retained strictly as a "reproduce the thesis arithmetic" diagnostic.
+- *The corrected physics is the baseline.* For modal analysis the baseline is the 4-mode Rayleigh-Ritz model *rebuilt* directly from the thesis Appendix B section table ($M_"rebuilt"$, computed $M_(11) = #fmt(m11_bd.total_rebuilt, digits: 4)$), paired with the converged 1-D Beam FE and MYSTRAN SOL 103 models as higher-fidelity checks. Solving the thesis-printed $M$/$K$ matrices (thesis p.24) is retained strictly as a "reproduce the thesis arithmetic" diagnostic.
 - *Baseline decision carried forward:* Later stages (Stages 02–04) use $M_"rebuilt"$ (corrected physics) as the baseline; thesis-reported downstream numbers (such as open-loop flutter at 67.8 m/s and 30.3 Hz, thesis p.1, p.10, p.17) serve strictly as a comparison column.
 
 All computed numbers in this report are loaded directly from generated files (`results/summary.json`, which embeds `results/validation.json` and `results/convergence.json`) produced by `02-analytical/run.py` (imports FE/MYSTRAN from `01-structure/src/structure/`). Numbers taken from the original thesis are explicitly labelled with their thesis page reference.
@@ -76,7 +76,7 @@ Four independent structural formulations are implemented across `02-analytical/s
 1. *4-mode Rayleigh-Ritz (`rayleigh_ritz.py`)*: uses the thesis assumed-mode basis (Eq. 4, p.7):
    $ z(x, y, t) = (y/b)^2 q_(b 1) + (y/b)^3 q_(b 2) + (y/b)(x - x_f) q_(t 1) + (y/b)^2 (x - x_f) q_(t 2), $
    $ theta(y, t) = (y/b) q_(t 1) + (y/b)^2 q_(t 2), $
-   with piecewise-constant $x_f$ per spanwise section. Stiffness $K$ is integrated analytically from $E I$ and $G J$ (Eq. 7, p.8) and mass $M$ from $rho_A$ over $x in [0, c]$ plus $m_A$ at $(x_A, y_A)$ using the middle-section $x_f$ (Eq. 5–6, p.8). The *rebuilt* matrices ($M_"rebuilt", K_"rebuilt"$) form the Stage 01 baseline; the thesis-printed $4 times 4$ matrices (p.24) are solved separately as an arithmetic diagnostic only. Both systems are solved via `scipy.linalg.eigh`, and each mode is classified by its exact bending strain-energy share $U_b / (U_b + U_t)$.
+   with piecewise-constant $x_f$ per spanwise section. Stiffness $K$ is integrated analytically from $E I$ and $G J$ (Eq. 7, p.8) and mass $M$ from $rho_A$ over $x in [0, c]$ plus $m_A$ at $(x_A, y_A)$ using the middle-section $x_f$ (Eq. 5–6, p.8). The *rebuilt* matrices ($M_"rebuilt", K_"rebuilt"$) form the framework baseline for this wing preset; the thesis-printed $4 times 4$ matrices (p.24) are solved separately as an arithmetic diagnostic only. Both systems are solved via `scipy.linalg.eigh`, and each mode is classified by its exact bending strain-energy share $U_b / (U_b + U_t)$.
 
 2. *1-D finite-element beam (`beam_fe.py`)*: higher-fidelity converged check for the same 1-D structural idealisation, combining Hermite cubic Euler-Bernoulli bending ($w, w'$) and linear St-Venant torsion ($theta$) along $y in [0, b]$. Element properties follow the section containing the element midpoint, with mesh node counts divisible by 6 so $y = #fmt(sections.at(0).y_end, digits: 1), #fmt(act.y_m, digits: 2), #fmt(sections.at(1).y_end, digits: 1)$ m (thesis p.23) are exact nodes. Per-unit-length inertia parameters are $m = rho_A c$, $S = rho_A integral_0^c (x - x_f) dif x$, and $I_theta = rho_A integral_0^c (x - x_f)^2 dif x$, matching the sign convention $z = w + (x - x_f) theta$. Both consistent mass (primary converged reference, chosen mesh $N = #data.beam_fe.chosen_n_elements$ elements) and lumped nodal mass (with Guyan condensation of massless $w'$ DOFs) are implemented. Clamped boundary conditions ($w = w' = theta = 0$) are enforced at $y = 0$.
 
@@ -349,7 +349,7 @@ The thesis Nastran FE frequencies (#fmt(cmp_rows.at(0).thesis_fe_hz, digits: 1),
 
 = Gaps and assumptions
 
-The following modelling assumptions apply throughout Stage 01:
+The following modelling assumptions apply for modal analysis:
 #for item in data.assumptions [
   - #item
 ]

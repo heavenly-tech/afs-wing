@@ -6,14 +6,14 @@
 #let loc = data.actuator_location
 
 #show: report.with(
-  title: "Stage 06: Piezoelectric Stack Trailing-Edge Actuator",
-  subtitle: "Stub report — planned kinematics, limits, and thesis reference values (comparison only)",
-  stage: "Stage 06 — 06-actuator",
+  title: "Piezoelectric trailing-edge actuator kinematics and limits",
+  subtitle: "Planning stub — deflection, rate, and hinge-moment constraints",
+  stage: "Actuator limits",
 )
 
 = Purpose
 
-Stage 06 will formulate a kinematic and electromechanical limit model of the piezoelectric stack trailing-edge actuator used to drive the wing's #fmt(t.g_chord_fraction * 100, digits: 0)% chord control surface (thesis p.11) @andalaft2017afs, coupling deflection limits, hinge-moment loading, and rate/bandwidth constraints back to Stage 05 closed-loop control demands. Following the project's binding policy, the corrected physics is the baseline and thesis-reported numbers serve strictly as rough, plausible comparison values—never ground truth to match by tuning. This document is a planning stub; full electromechanical modelling has not been carried out yet, while the first-principles linkage kinematics and deflection limit have already been computed in `06-actuator/targets.py`.
+The actuator-limits capability will formulate a kinematic and electromechanical limit model of the piezoelectric stack trailing-edge actuator used to drive the wing's #fmt(t.g_chord_fraction * 100, digits: 0)% chord control surface (thesis p.11) @andalaft2017afs, coupling deflection limits, hinge-moment loading, and rate/bandwidth constraints back to Stage 05 closed-loop control demands. Following the project's binding policy, the corrected physics is the baseline and thesis-reported numbers serve strictly as rough, plausible comparison values—never ground truth to match by tuning. This document is a planning stub; full electromechanical modelling has not been carried out yet, while the first-principles linkage kinematics and deflection limit have already been computed in `06-actuator/targets.py`.
 
 = Thesis reference
 

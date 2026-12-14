@@ -1,15 +1,15 @@
 cff-version: 1.2.0
-message: "If you use this software or reproduced results, please cite it as below."
+message: "If you use this software or build on its validation cases, please cite it as below."
 title: "afs-wing"
 license: MIT
 repository-code: "https://github.com/heavenly-tech/afs-wing"
 authors:
   - family-names: Andalaft
     given-names: Pablo
-    affiliation: "University of Bristol (original MEng thesis); heavenly-tech (open-tools port)"
+    affiliation: "MIT / heavenly-tech"
 preferred-citation:
   type: software
-  title: "afs-wing: Active Flutter Suppression of a Cantilever Wing (open-tools port)"
+  title: "afs-wing: open parametric aeroservoelastic framework for cantilever-wing flutter suppression"
   repository-code: "https://github.com/heavenly-tech/afs-wing"
   license: MIT
   authors:
@@ -23,4 +23,4 @@ references:
         given-names: "Pablo A."
     year: 2017
     institution: "University of Bristol, Department of Aerospace Engineering"
-    notes: "MEng research project AENGM0032; thesis text not redistributed in this repository."
+    notes: "AENGM0032 validation case; rough reference numbers only (@andalaft2017afs in common/refs.bib)."

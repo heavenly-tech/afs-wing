@@ -1,6 +1,6 @@
 # Contributing to afs-wing
 
-Thank you for extending the open-tools port of the Bristol AFS cantilever-wing study. The goal is **visible, reproducible, and explained** work: every number traceable to code, every report citing primary sources.
+Thank you for extending this **open aeroservoelastic framework**. The goal is **visible, reproducible, and explained** work: parametric wing configs, traceable numbers, and primary sources in `common/refs.bib`. The Bristol thesis case (@andalaft2017afs) is one validation preset—not the definition of the project.
 
 ## Before you start
 

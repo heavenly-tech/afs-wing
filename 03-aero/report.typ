@@ -6,14 +6,14 @@
 #let cc = data.computed_constants
 
 #show: report.with(
-  title: "Stage 03: Quasi-Steady Strip Aerodynamics",
-  subtitle: "Stub report — planned aerodynamic model and thesis reference values (comparison only)",
-  stage: "Stage 03 — 03-aero",
+  title: "Quasi-steady strip aerodynamics (generalized forces)",
+  subtitle: "Planning stub — \(B_\mathrm{aero}\), damping, control and gust inputs",
+  stage: "Generalized aerodynamics",
 )
 
 = Purpose
 
-Stage 03 will build the generalized aerodynamic stiffness, aerodynamic damping, control-surface effectiveness, and gust forcing matrices for the cantilever wing on top of the Stage 01 corrected-physics structural baseline ($M_"rebuilt"$ from Appendix B, checked against the converged 1-D Beam FE model) @andalaft2017afs. Strip-theory building blocks follow @katzplotkin2001lowspeed; optional unsteady lag checks use @theodorsen1935naca496 and @wagner1925dynamic. The goal is to compute the aerodynamic operators from first principles and compare them against the thesis-printed matrices (thesis p.24). Thesis numbers are treated strictly as rough, plausible reference values—not ground truth—and will not be matched by tuning. This document is a planning stub; no aerodynamic matrices have been computed in this stage yet.
+The generalized-aerodynamics capability will build the generalized aerodynamic stiffness, aerodynamic damping, control-surface effectiveness, and gust forcing matrices for the cantilever wing on top of the structural modal baseline ($M_"rebuilt"$ from Appendix B, checked against the converged 1-D Beam FE model) @andalaft2017afs. Strip-theory building blocks follow @katzplotkin2001lowspeed; optional unsteady lag checks use @theodorsen1935naca496 and @wagner1925dynamic. The goal is to compute the aerodynamic operators from first principles and compare them against the thesis-printed matrices (thesis p.24). Thesis numbers are treated strictly as rough, plausible reference values—not ground truth—and will not be matched by tuning. This document is a planning stub; no aerodynamic matrices have been computed in this stage yet.
 
 = Thesis reference
 

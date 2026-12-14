@@ -1,31 +1,28 @@
 {
-  "title": "afs-wing: Active Flutter Suppression of a Cantilever Wing (open-tools port)",
-  "description": "Open-tools rebuild and verification of a University of Bristol MEng cantilever-wing active flutter suppression study. Stage 1: Rayleigh–Ritz, beam FE, and MYSTRAN modal baseline with Typst reports.",
+  "title": "afs-wing: open parametric aeroservoelastic framework for cantilever-wing flutter suppression",
+  "description": "afs-wing is a scriptable, reproducible aeroservoelastic pipeline: load a wing configuration, compute structural modes (Rayleigh–Ritz, beam FE, MYSTRAN), assemble unsteady aerodynamics and flutter boundaries, and compare feedback designs under actuator limits—with Typst reports and pytest-tight tolerances. Validation cases include published benchmarks (e.g. Goland wing, planned) and literature reference problems such as the Bristol AFS cantilever wing (thesis case, rough comparison numbers only).",
   "license": "MIT",
   "upload_type": "software",
   "access_right": "open",
   "creators": [
     {
       "name": "Andalaft, Pablo",
-      "affiliation": "heavenly-tech / University of Bristol (thesis)",
+      "affiliation": "heavenly-tech",
       "orcid": ""
     }
   ],
   "keywords": [
     "aeroelasticity",
-    "flutter",
+    "aeroservoelasticity",
+    "flutter suppression",
+    "parametric wing",
     "Rayleigh-Ritz",
+    "finite element",
     "MYSTRAN",
-    "structural dynamics"
+    "structural dynamics",
+    "flight control"
   ],
-  "related_identifiers": [
-    {
-      "relation": "isSupplementTo",
-      "identifier": "University of Bristol AENGM0032 (2017)",
-      "resourceType": "Thesis",
-      "scheme": "other"
-    }
-  ],
+  "related_identifiers": [],
   "communities": [],
   "notes": "Reserved for Zenodo deposit; DOI to be minted on first release. See CITATION.cff and common/refs.bib."
 }

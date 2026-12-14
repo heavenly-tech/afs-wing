@@ -6,14 +6,14 @@
 #let dc = data.derived_checks
 
 #show: report.with(
-  title: "Stage 04: Aeroelastic Flutter Analysis",
-  subtitle: "Stub report — planned flutter solver and thesis reference values (comparison only)",
-  stage: "Stage 04 — 04-flutter",
+  title: "Aeroelastic flutter analysis (\(V\)–\(g\) / \(V\)–\(f\))",
+  subtitle: "Planning stub — flutter boundary and benchmark cases",
+  stage: "Flutter boundary",
 )
 
 = Purpose
 
-Stage 04 will compute open-loop aeroelastic frequency and damping ($V$-$g$ / $V$-$f$) curves and identify the baseline flutter speed and frequency using the Stage 01 corrected-physics structural baseline ($M_"rebuilt"$ rebuilt from Appendix B, checked against the higher-fidelity converged 1-D Beam FE modal basis) @andalaft2017afs. Benchmark and solver references include the Goland cantilever wing @goland1945flutter, doublet-lattice unsteady aero @albano1969dlm, Roger rational-function aerodynamics @roger1977rfa, and the SHARPy toolbox @delcarre2019sharpy. The goal is to compute the corrected-physics flutter boundary and compare it against the thesis-reported values (e.g., #fmt(t.open_loop_flutter_speed_ms, digits: 1) m/s and #fmt(t.open_loop_flutter_freq_hz, digits: 1) Hz; thesis values, p.1, p.10, p.17), which serve strictly as a comparison column—rough, plausible reference values, not ground truth—and will never be matched by tuning. Solving the thesis-printed $M$/$K$ (p.24) is retained only as a "reproduce the thesis arithmetic" diagnostic. This document is a planning stub; no flutter calculations have been performed yet.
+The flutter capability will compute open-loop aeroelastic frequency and damping ($V$-$g$ / $V$-$f$) curves and identify the baseline flutter speed and frequency using the Stage 01 corrected-physics structural baseline ($M_"rebuilt"$ rebuilt from Appendix B, checked against the higher-fidelity converged 1-D Beam FE modal basis) @andalaft2017afs. Benchmark and solver references include the Goland cantilever wing @goland1945flutter, doublet-lattice unsteady aero @albano1969dlm, Roger rational-function aerodynamics @roger1977rfa, and the SHARPy toolbox @delcarre2019sharpy. The goal is to compute the corrected-physics flutter boundary and compare it against the thesis-reported values (e.g., #fmt(t.open_loop_flutter_speed_ms, digits: 1) m/s and #fmt(t.open_loop_flutter_freq_hz, digits: 1) Hz; thesis values, p.1, p.10, p.17), which serve strictly as a comparison column—rough, plausible reference values, not ground truth—and will never be matched by tuning. Solving the thesis-printed $M$/$K$ (p.24) is retained only as a "reproduce the thesis arithmetic" diagnostic. This document is a planning stub; no flutter calculations have been performed yet.
 
 = Thesis reference
 

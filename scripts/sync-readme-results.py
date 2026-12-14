@@ -16,9 +16,8 @@ def headline_table(md: str) -> str:
     lines = [ln for ln in md.strip().splitlines() if ln.startswith("|")]
     if len(lines) < 3:
         raise SystemExit(f"comparison.md table too short in {COMPARISON}")
-    header = lines[0].split("|")
-    # Mode | RR rebuilt | Beam FE | MYSTRAN | Thesis analytical | % diff RR...
-    idx = {name.strip().lower(): i for i, name in enumerate(header) if name.strip()}
+    header = [c.strip() for c in lines[0].split("|")[1:-1]]
+    idx = {name.lower(): i for i, name in enumerate(header)}
     pick = [
         "mode",
         "rr rebuilt (baseline, hz)",
