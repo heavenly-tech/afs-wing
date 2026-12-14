@@ -36,5 +36,4 @@ if ! command -v mystran >/dev/null; then
   echo "ERROR: mystran not on PATH after install" >&2
   exit 1
 fi
-mystran -v 2>/dev/null || mystran 2>/dev/null || true
 echo "mystran on PATH: $(command -v mystran)"

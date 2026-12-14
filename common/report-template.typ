@@ -46,7 +46,7 @@
 
   set document(
     title: title,
-    author: "flutter-suppression project",
+    author: "afs-wing (heavenly-tech)",
   )
 
   set page(
@@ -69,7 +69,7 @@
       set text(size: 8.5pt, fill: luma(100))
       grid(
         columns: (1fr, auto),
-        [flutter-suppression project],
+        [afs-wing project],
         [Page #counter(page).display("1 / 1", both: true)],
       )
     },
@@ -134,4 +134,7 @@
 
   v(6pt)
   body
+  pagebreak(weak: true)
+  heading(level: 1, numbering: none)[References]
+  bibliography("/common/refs.bib", style: "ieee")
 }

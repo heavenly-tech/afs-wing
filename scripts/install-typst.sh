@@ -6,15 +6,15 @@ PREFIX="${1:-/usr/local}"
 VERSION="${TYPST_VERSION:-0.13.1}"
 ARCH="$(uname -m)"
 case "${ARCH}" in
-  aarch64|arm64) TYPST_ARCH="aarch64" ;;
-  x86_64|amd64) TYPST_ARCH="x86_64" ;;
+  aarch64|arm64) TYPST_TRIPLE="aarch64-unknown-linux-musl" ;;
+  x86_64|amd64) TYPST_TRIPLE="x86_64-unknown-linux-musl" ;;
   *)
     echo "ERROR: unsupported arch ${ARCH}" >&2
     exit 1
     ;;
 esac
 
-URL="https://github.com/typst/typst/releases/download/v${VERSION}/typst-${TYPST_ARCH}-unknown-linux-gnu.tar.xz"
+URL="https://github.com/typst/typst/releases/download/v${VERSION}/typst-${TYPST_TRIPLE}.tar.xz"
 WORKDIR="$(mktemp -d)"
 trap 'rm -rf "${WORKDIR}"' EXIT
 

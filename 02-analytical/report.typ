@@ -24,7 +24,7 @@
 
 = Purpose
 
-This report documents the Stage 01 structural modal analysis for the open-tools rebuild of the cantilever wing studied in Pablo A. Andalaft Tarodo, _Active Flutter Suppression of a Cantilever Wing_ (University of Bristol, AENGM0032, 2017; supervisor Prof. Jonathan E. Cooper). The goal of Stage 01 is to establish a verified, physically consistent baseline for the wing's mass matrix $M$, stiffness matrix $K$, natural frequencies, and coupled bending-torsion mode shapes before introducing quasi-steady aerodynamics (Stage 02) and flutter analysis (Stage 03).
+This report documents the Stage 01 structural modal analysis for the open-tools rebuild of the cantilever wing studied in @andalaft2017afs. The goal of Stage 01 is to establish a verified, physically consistent baseline for the wing's mass matrix $M$, stiffness matrix $K$, natural frequencies, and coupled bending-torsion mode shapes before introducing quasi-steady aerodynamics (Stage 03, @katzplotkin2001lowspeed; planned unsteady corrections @theodorsen1935naca496, @wagner1925dynamic) and flutter analysis (Stage 04).
 
 *Binding modelling policy:*
 - *Thesis numbers are rough, plausible reference values, NOT ground truth.* We never tune structural or aerodynamic parameters to match thesis outputs.

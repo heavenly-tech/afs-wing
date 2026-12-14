@@ -17,7 +17,8 @@ apt-get install -y --no-install-recommends \
   curl \
   xz-utils \
   libfreetype6 \
-  libpng16-16
+  libpng16-16 \
+  fonts-dejavu-core
 rm -rf /var/lib/apt/lists/*
 
 python -m pip install --no-cache-dir --upgrade pip

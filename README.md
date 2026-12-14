@@ -169,6 +169,50 @@ make all    # pytest + results + README table sync + PDFs
 
 If `mystran` is absent locally, MYSTRAN is skipped (`not_run`) and one pytest is skipped; CI builds MYSTRAN.
 
+## References and bibliography
+
+Primary sources for equations and comparison values are listed in [`common/refs.bib`](common/refs.bib). Typst reports compile a shared IEEE-style bibliography via [`common/report-template.typ`](common/report-template.typ). Verified vs omitted entries are documented in [`docs/REFERENCE-VERIFICATION.md`](docs/REFERENCE-VERIFICATION.md).
+
+Key Stage 1 provenance (never tuned to match thesis outputs):
+
+| Item | Source |
+| --- | --- |
+| Wing \(b=1.5\) m, \(c=0.50\) m, NACA 0020 | Andalaft 2017, thesis p.10, p.23 (`common/thesis_data.py`) |
+| Appendix B section \(E I\), \(G J\), \(\rho_A\), \(x_f\) | thesis p.8 Eq. 6, p.23 |
+| Open-loop flutter **67.8 m/s**, **30.3 Hz** (comparison) | thesis p.1, p.10, p.17 |
+| Table 5 modal frequencies | thesis p.13 |
+| Printed \(M\), \(K\) matrices | thesis p.24 |
+| Quasi-steady strip Eqs. 9–10 | thesis p.8 |
+| Actuator \(a_t\), \(b_t\), Table 3 **20°** (comparison) | thesis p.11; baseline \(\delta=\arctan(a_t/b_t)=16.1°\) from p.5 |
+
+## How to cite
+
+**This repository (software port):**
+
+```bibtex
+@software{andalaft2026afswing,
+  author = {Andalaft, Pablo},
+  title = {afs-wing: Active Flutter Suppression of a Cantilever Wing (open-tools port)},
+  year = {2026},
+  url = {https://github.com/heavenly-tech/afs-wing},
+  license = {MIT}
+}
+```
+
+Machine-readable metadata: [`CITATION.cff`](CITATION.cff). Zenodo deposit template (no DOI yet): [`.zenodo.json`](.zenodo.json).
+
+**Original thesis (comparison references only; PDF not in repo):**
+
+```bibtex
+@mastersthesis{andalaft2017afs,
+  author = {Andalaft Tarodo, Pablo A.},
+  title = {Active Flutter Suppression of a Cantilever Wing},
+  school = {University of Bristol, Department of Aerospace Engineering},
+  number = {AENGM0032},
+  year = {2017}
+}
+```
+
 ## Credit
 
-Original thesis: Pablo A. Andalaft Tarodo, University of Bristol, 2017 (MIT license on this repo’s code).
+Original thesis: Pablo A. Andalaft Tarodo, University of Bristol, 2017 (MIT license on this repo’s code). See [`CONTRIBUTING.md`](CONTRIBUTING.md) for how to add presets, validation cases, and citations in pull requests.

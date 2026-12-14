@@ -8,7 +8,7 @@
 
 = Planned work
 
-This component will host the parametric CAD for the Bristol AFS cantilever wing and exports for downstream solid FE (MYSTRAN via pyNastran, CalculiX cross-check). No CAD or mesh files are committed yet.
+This component will host the parametric CAD for the Bristol AFS cantilever wing @andalaft2017afs and exports for downstream solid FE (MYSTRAN @mystran2024solver via pyNastran, CalculiX @calculix2024solver cross-check). No CAD or mesh files are committed yet.
 
 = Inputs (thesis comparison only)
 

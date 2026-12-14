@@ -13,7 +13,7 @@
 
 = Purpose
 
-This report documents the **structural finite-element** branch of Stage 1: the converged 1-D coupled bending–torsion beam model and MYSTRAN SOL 103 modal cross-check. The 4-mode Rayleigh–Ritz baseline (`M_rebuilt`) and full validation narrative live in `02-analytical/report.pdf`.
+This report documents the **structural finite-element** branch of Stage 1: the converged 1-D coupled bending–torsion beam model and MYSTRAN SOL 103 modal cross-check @mystran2024solver. A planned solid-FE cross-check uses CalculiX @calculix2024solver on meshes from `00-cad`. The 4-mode Rayleigh–Ritz baseline (`M_rebuilt`) and full validation narrative live in `02-analytical/report.pdf`. Thesis geometry and comparison frequencies cite @andalaft2017afs (Table 5, p.13).
 
 Values are loaded from `results/structure_summary.json` (from `01-structure/run.py` after `02-analytical/run.py`).
 
