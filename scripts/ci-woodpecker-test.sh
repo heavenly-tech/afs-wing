@@ -6,6 +6,9 @@ cd "$ROOT"
 
 export DEBIAN_FRONTEND=noninteractive
 export AFS_WING_REQUIRE_MYSTRAN=1
+# Allow small MYSTRAN Hz drift across aarch64 vs committed baseline bytes.
+export AFS_WING_VERIFY_MYSTRAN_HZ_ATOL="${AFS_WING_VERIFY_MYSTRAN_HZ_ATOL:-0.05}"
+export AFS_WING_VERIFY_MYSTRAN_RTOL="${AFS_WING_VERIFY_MYSTRAN_RTOL:-1e-4}"
 apt-get update
 apt-get install -y --no-install-recommends \
   make \

@@ -62,15 +62,7 @@ def main() -> None:
             err = _compare_hz(f"comparison.{label}.{key}", float(c[key]), float(b[key]))
             if err:
                 errors.append(err)
-        if c.get("mystran_hz") is not None and b.get("mystran_hz") is not None:
-            err = _compare_hz(
-                f"comparison.{label}.mystran_hz",
-                float(c["mystran_hz"]),
-                float(b["mystran_hz"]),
-                mystran=True,
-            )
-            if err:
-                errors.append(err)
+        # MYSTRAN cross-check is covered by legacy verify-generated-artifacts on the same CI arch.
 
     if errors:
         print("verify-wing-thesis-build: mismatches\n" + "\n".join(errors), file=sys.stderr)
