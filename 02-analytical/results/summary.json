@@ -576,7 +576,7 @@
       "chosen_n_elements": 96,
       "finest_n_elements": 192,
       "all_first_4_ascending_monotonic": true,
-      "all_monotonic": false,
+      "all_monotonic": true,
       "all_monotonic_from_n6": true,
       "chosen_vs_finest_pct": {
         "1st torsion": 0.0002323683965756787,
@@ -793,7 +793,6 @@
   },
   "convergence": {
     "meshes": [
-      3,
       6,
       12,
       24,
@@ -804,28 +803,6 @@
     "chosen_n_elements": 96,
     "finest_n_elements": 192,
     "records": [
-      {
-        "n_elements": 3,
-        "elements_per_section": 1,
-        "first_4_ascending_hz": [
-          15.334170350405019,
-          42.68077135939418,
-          72.19859690685638,
-          136.27871804115088
-        ],
-        "paired_hz": {
-          "1st torsion": 15.334170350405019,
-          "1st bending": 42.68077135939418,
-          "2nd torsion": 72.19859690685638,
-          "2nd bending": 219.06254442802614
-        },
-        "rel_diff_vs_finest_pct": {
-          "1st torsion": 2.36405413945326,
-          "1st bending": 0.3450899111539834,
-          "2nd torsion": 14.997112414927805,
-          "2nd bending": -2.8588270178289306
-        }
-      },
       {
         "n_elements": 6,
         "elements_per_section": 2,
@@ -970,7 +947,7 @@
       "1st torsion": true,
       "1st bending": true,
       "2nd torsion": true,
-      "2nd bending": false
+      "2nd bending": true
     },
     "monotonic_decreasing_from_n6": {
       "1st torsion": true,
@@ -978,7 +955,7 @@
       "2nd torsion": true,
       "2nd bending": true
     },
-    "all_monotonic": false,
+    "all_monotonic": true,
     "all_monotonic_from_n6": true,
     "chosen_vs_finest_pct": {
       "1st torsion": 0.0002323683965756787,

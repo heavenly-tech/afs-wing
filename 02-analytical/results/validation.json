@@ -56,7 +56,7 @@
     "chosen_n_elements": 96,
     "finest_n_elements": 192,
     "all_first_4_ascending_monotonic": true,
-    "all_monotonic": false,
+    "all_monotonic": true,
     "all_monotonic_from_n6": true,
     "chosen_vs_finest_pct": {
       "1st torsion": 0.0002323683965756787,

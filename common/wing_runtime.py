@@ -67,7 +67,9 @@ def clear() -> None:
 
 def is_thesis_legacy() -> bool:
     a = get()
-    return bool(a and a.thesis_legacy)
+    if a is None:
+        return True
+    return a.thesis_legacy
 
 
 def assert_supported_config(config: WingConfig) -> None:
