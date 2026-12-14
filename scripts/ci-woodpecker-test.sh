@@ -3,6 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+export PYTHONPATH="${ROOT}${PYTHONPATH:+:${PYTHONPATH}}"
 
 export DEBIAN_FRONTEND=noninteractive
 export AFS_WING_REQUIRE_MYSTRAN=1
@@ -37,5 +38,8 @@ make all
 python3 "${ROOT}/scripts/verify-generated-artifacts.py" --self-check
 # Legacy make results may touch README; WING=thesis runs pytest git-clean.
 git checkout -- README.md 2>/dev/null || true
+echo "==> make all WING=thesis"
 make all WING=thesis
+echo "==> verify-wing-thesis-build"
 python3 "${ROOT}/scripts/verify-wing-thesis-build.py"
+echo "==> ci-woodpecker-test.sh complete"
