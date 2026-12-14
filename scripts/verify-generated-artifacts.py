@@ -2,11 +2,9 @@
 """Fail if committed generated artifacts differ from a fresh pipeline run.
 
 Policies (see docs/REPRODUCIBILITY.md):
-- CSV / JSON numeric fields from solvers: relative tolerance COMPUTED_RTOL.
-- MYSTRAN frequency fields: MYSTRAN_RTOL.
-- Thesis-reference columns (thesis_* keys, thesis_reference blocks): exact match.
-- Figure PNGs: not byte-compared; committed results/figure_data/*.json must match.
-- README frequency table: exact match to sync-readme-results headline from comparison.md.
+- Physical quantities (Hz, masses, stiffness): COMPUTED_RTOL/ATOL or MYSTRAN_RTOL/HZ_ATOL.
+- Derived metrics (% / rel_error / diff / vs): rtol from input class + atol_pp from error propagation.
+- Thesis literals: exact.
 """
 
 from __future__ import annotations
@@ -14,35 +12,98 @@ from __future__ import annotations
 import csv
 import json
 import os
+import random
 import re
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 ROOT = Path(__file__).resolve().parents[1]
 PYTHON = sys.executable
 
-# Relative tolerance for computed model outputs (RR, beam FE, derived checks).
-# Absolute floor avoids flapping on tiny percentages (e.g. MYSTRAN vs beam FE).
 COMPUTED_RTOL = 1e-6
 COMPUTED_ATOL = 1e-9
-# MYSTRAN SOL 103: cross-platform solver noise (arm64 vs amd64).
 MYSTRAN_RTOL = 1e-5
-# Absolute floor on MYSTRAN-vs-FE % deltas near zero (percentage points).
-MYSTRAN_PCT_ATOL = 1e-4
-# Absolute floor on MYSTRAN SOL 103 frequencies (Hz).
 MYSTRAN_HZ_ATOL = 1e-6
-# Normalized mode-shape components can be near zero on the mesh.
+# Normalized mode-shape ordinates (|w| < 1); separate from % metrics.
 COMPUTED_SHAPE_ATOL = 1e-4
+# atol_pp = 100 * 2 * rtol_base * METRIC_SAFETY (percentage points).
+METRIC_SAFETY = 5
 
 README_START = "<!-- results:frequency-table:start -->"
 README_END = "<!-- results:frequency-table:end -->"
 
 
+def _metric_atol_pp(rtol_base: float) -> float:
+    return 100.0 * 2.0 * rtol_base * METRIC_SAFETY
+
+
+COMPUTED_METRIC_ATOL_PP = _metric_atol_pp(COMPUTED_RTOL)
+MYSTRAN_METRIC_ATOL_PP = _metric_atol_pp(MYSTRAN_RTOL)
+
+
+@dataclass
+class VerifyReport:
+    """Collect every mismatch; print all before a single non-zero exit."""
+
+    numeric_mismatches: list[dict[str, Any]] = field(default_factory=list)
+    other_mismatches: list[str] = field(default_factory=list)
+
+    def record_numeric(
+        self,
+        *,
+        path: str,
+        committed: float,
+        regenerated: float,
+        rtol: float,
+        atol: float,
+        tol_class: str,
+    ) -> None:
+        abs_diff = abs(committed - regenerated)
+        denom = max(abs(committed), abs(regenerated), 1e-30)
+        rel_diff = abs_diff / denom
+        self.numeric_mismatches.append(
+            {
+                "path": path,
+                "committed": committed,
+                "regenerated": regenerated,
+                "rtol": rtol,
+                "atol": atol,
+                "tol_class": tol_class,
+                "abs_diff": abs_diff,
+                "rel_diff": rel_diff,
+            }
+        )
+
+    def record_other(self, message: str) -> None:
+        self.other_mismatches.append(message)
+
+    def finish(self) -> None:
+        if not self.numeric_mismatches and not self.other_mismatches:
+            return
+        print("verify-generated-artifacts: mismatches detected\n", file=sys.stderr)
+        for row in self.numeric_mismatches:
+            print(
+                f"  [numeric] {row['path']}\n"
+                f"    committed={row['committed']!r} regenerated={row['regenerated']!r}\n"
+                f"    class={row['tol_class']} rtol={row['rtol']} atol={row['atol']}\n"
+                f"    abs_diff={row['abs_diff']:.6e} rel_diff={row['rel_diff']:.6e}",
+                file=sys.stderr,
+            )
+        for msg in self.other_mismatches:
+            print(f"  [other] {msg}", file=sys.stderr)
+        total = len(self.numeric_mismatches) + len(self.other_mismatches)
+        print(f"\nverify-generated-artifacts: {total} mismatch(es)", file=sys.stderr)
+        raise SystemExit(1)
+
+
+_REPORT = VerifyReport()
+
+
 def _leaf_field(key_path: str) -> str:
-    """Terminal CSV column name or JSON object key in a dotted/json path."""
     leaf = key_path.rsplit(".", 1)[-1] if "." in key_path else key_path
     if "[" in leaf:
         leaf = leaf.split("[", 1)[0]
@@ -50,7 +111,6 @@ def _leaf_field(key_path: str) -> str:
 
 
 def _is_computed_numeric_key(key_path: str) -> bool:
-    """Pipeline-derived numbers (solver Hz, % diffs, diagnostics) — use tolerances."""
     leaf = _leaf_field(key_path).lower()
     if leaf.startswith(("pct_diff_", "diff_")):
         return True
@@ -73,7 +133,6 @@ def _is_computed_numeric_key(key_path: str) -> bool:
 
 
 def _is_thesis_constant_key(key_path: str) -> bool:
-    """Literals copied from common/thesis_data.py — exact match after regeneration."""
     if _is_computed_numeric_key(key_path):
         return False
     leaf = _leaf_field(key_path).lower()
@@ -94,30 +153,55 @@ def _is_thesis_constant_key(key_path: str) -> bool:
     return False
 
 
+def _uses_mystran_input_class(key_path: str, *, hz_series_name: str | None = None) -> bool:
+    low = key_path.lower()
+    if hz_series_name and "mystran" in hz_series_name.lower():
+        return True
+    return "mystran" in low
+
+
+def _is_derived_metric_key(key_path: str) -> bool:
+    """Percent / relative-error / difference metrics between computed quantities."""
+    leaf = _leaf_field(key_path).lower()
+    if leaf.endswith("_pct"):
+        return True
+    if "rel_error" in leaf:
+        return True
+    if leaf.startswith(("pct_diff_", "diff_")):
+        return True
+    if "_vs_" in leaf:
+        return True
+    if "rel_diff" in leaf:
+        return True
+    return False
+
+
 def _numeric_tolerances(key_path: str, *, hz_series_name: str | None = None) -> tuple[float, float, str]:
-    """Return (rtol, atol, class label) for a numeric artifact field."""
     if _is_thesis_constant_key(key_path):
         return (0.0, 0.0, "thesis_exact")
     low = key_path.lower()
-    leaf = _leaf_field(key_path).lower()
+    if _uses_mystran_input_class(key_path, hz_series_name=hz_series_name):
+        rtol_base = MYSTRAN_RTOL
+    else:
+        rtol_base = COMPUTED_RTOL
+    if _is_derived_metric_key(key_path):
+        atol_pp = _metric_atol_pp(rtol_base)
+        label = "mystran_metric" if rtol_base == MYSTRAN_RTOL else "computed_metric"
+        return (rtol_base, atol_pp, label)
     if hz_series_name and "mystran" in hz_series_name.lower():
-        return (MYSTRAN_RTOL, MYSTRAN_HZ_ATOL, "mystran_hz_series")
-    if "mystran" in low:
-        if leaf.endswith("_pct") or "vs_fe" in leaf or leaf.startswith("diff_mystran"):
-            return (MYSTRAN_RTOL, MYSTRAN_PCT_ATOL, "mystran_pct")
-        if leaf.endswith("_hz") or leaf == "mystran_hz":
-            return (MYSTRAN_RTOL, MYSTRAN_HZ_ATOL, "mystran_hz")
-        return (MYSTRAN_RTOL, MYSTRAN_PCT_ATOL, "mystran_other")
+        return (MYSTRAN_RTOL, MYSTRAN_HZ_ATOL, "mystran_hz")
+    if "mystran" in low and (_leaf_field(key_path).lower().endswith("_hz") or "mystran_hz" in low):
+        return (MYSTRAN_RTOL, MYSTRAN_HZ_ATOL, "mystran_hz")
     if "w_normalized" in low or "theta_normalized" in low:
         return (COMPUTED_RTOL, COMPUTED_SHAPE_ATOL, "computed_shape")
-    return (COMPUTED_RTOL, COMPUTED_ATOL, "computed")
+    return (COMPUTED_RTOL, COMPUTED_ATOL, "computed_physical")
 
 
 def tolerance_label_for_audit(key_path: str, value: float, *, hz_series_name: str | None = None) -> str:
-    _rtol, _atol, label = _numeric_tolerances(key_path, hz_series_name=hz_series_name)
+    rtol, atol, label = _numeric_tolerances(key_path, hz_series_name=hz_series_name)
     if label == "thesis_exact":
         return "thesis_exact"
-    return f"{label}(rtol={_rtol:g}, atol={_atol:g})"
+    return f"{label}(rtol={rtol:g}, atol={atol:g})"
 
 
 def _compare_float(
@@ -129,17 +213,29 @@ def _compare_float(
 ) -> None:
     if _is_thesis_constant_key(key_path):
         if a != b:
-            raise AssertionError(f"thesis constant mismatch at {key_path}: {a} vs {b}")
+            _REPORT.record_numeric(
+                path=key_path,
+                committed=a,
+                regenerated=b,
+                rtol=0.0,
+                atol=0.0,
+                tol_class="thesis_exact",
+            )
         return
-    rtol, atol, _ = _numeric_tolerances(key_path, hz_series_name=hz_series_name)
+    rtol, atol, tol_class = _numeric_tolerances(key_path, hz_series_name=hz_series_name)
     if a == b:
         return
     if abs(a - b) <= atol:
         return
     denom = max(abs(a), abs(b), 1e-30)
     if abs(a - b) / denom > rtol:
-        raise AssertionError(
-            f"numeric mismatch at {key_path}: {a} vs {b} (rtol={rtol}, atol={atol})"
+        _REPORT.record_numeric(
+            path=key_path,
+            committed=a,
+            regenerated=b,
+            rtol=rtol,
+            atol=atol,
+            tol_class=tol_class,
         )
 
 
@@ -151,10 +247,12 @@ def _compare_json(
     hz_series_name: str | None = None,
 ) -> None:
     if type(a) is not type(b):
-        raise AssertionError(f"type mismatch at {path}: {type(a).__name__} vs {type(b).__name__}")
+        _REPORT.record_other(f"type mismatch at {path}: {type(a).__name__} vs {type(b).__name__}")
+        return
     if isinstance(a, dict):
         if set(a) != set(b):
-            raise AssertionError(f"dict keys mismatch at {path}: {sorted(a)} vs {sorted(b)}")
+            _REPORT.record_other(f"dict keys mismatch at {path}: {sorted(a)} vs {sorted(b)}")
+            return
         series = a.get("name") if isinstance(a.get("name"), str) else hz_series_name
         for k in a:
             child_series = series if k == "values_hz" else hz_series_name
@@ -162,7 +260,8 @@ def _compare_json(
         return
     if isinstance(a, list):
         if len(a) != len(b):
-            raise AssertionError(f"list length mismatch at {path}: {len(a)} vs {len(b)}")
+            _REPORT.record_other(f"list length mismatch at {path}: {len(a)} vs {len(b)}")
+            return
         for i, (x, y) in enumerate(zip(a, b)):
             _compare_json(x, y, f"{path}[{i}]", hz_series_name=hz_series_name)
         return
@@ -170,7 +269,7 @@ def _compare_json(
         _compare_float(float(a), float(b), key_path=path, hz_series_name=hz_series_name)
         return
     if a != b:
-        raise AssertionError(f"value mismatch at {path}: {a!r} vs {b!r}")
+        _REPORT.record_other(f"value mismatch at {path}: {a!r} vs {b!r}")
 
 
 def _load_json(path: Path) -> Any:
@@ -179,7 +278,7 @@ def _load_json(path: Path) -> Any:
 
 def _compare_text(path: Path, committed: Path) -> None:
     if path.read_text(encoding="utf-8") != committed.read_text(encoding="utf-8"):
-        raise AssertionError(f"text mismatch: {committed}")
+        _REPORT.record_other(f"text mismatch: {committed}")
 
 
 def _md_row_cells(line: str) -> list[str]:
@@ -194,13 +293,13 @@ def _md_cell_floats(cell: str) -> list[float]:
 
 
 def _compare_comparison_md(committed: Path, regen: Path) -> None:
-    """Rounded markdown table may differ across arch; compare numerics with solver tolerances."""
     c_lines = committed.read_text(encoding="utf-8").splitlines()
     r_lines = regen.read_text(encoding="utf-8").splitlines()
     if len(c_lines) != len(r_lines):
-        raise AssertionError(
+        _REPORT.record_other(
             f"comparison.md line count {len(c_lines)} vs {len(r_lines)} (committed vs regen)"
         )
+        return
     header_cells = _md_row_cells(c_lines[0]) if c_lines else []
     data_row_idx = 0
     for i, (c_line, r_line) in enumerate(zip(c_lines, r_lines)):
@@ -210,16 +309,18 @@ def _compare_comparison_md(committed: Path, regen: Path) -> None:
         r_cells = _md_row_cells(r_line)
         if not c_cells or not r_cells:
             if c_line != r_line:
-                raise AssertionError(f"comparison.md prose mismatch line {i + 1}")
+                _REPORT.record_other(f"comparison.md prose mismatch line {i + 1}")
             continue
         if c_cells[0].startswith("---"):
             if c_line != r_line:
-                raise AssertionError("comparison.md header separator mismatch")
+                _REPORT.record_other("comparison.md header separator mismatch")
             continue
         if len(c_cells) != len(r_cells):
-            raise AssertionError(f"comparison.md column count mismatch line {i + 1}")
+            _REPORT.record_other(f"comparison.md column count mismatch line {i + 1}")
+            continue
         if c_cells[0] != r_cells[0]:
-            raise AssertionError(f"comparison.md mode label mismatch line {i + 1}: {c_cells[0]!r}")
+            _REPORT.record_other(f"comparison.md mode label mismatch line {i + 1}: {c_cells[0]!r}")
+            continue
         for col, (c_cell, r_cell) in enumerate(c_cells[1:], start=1):
             header = header_cells[col].lower() if col < len(header_cells) else ""
             if "mystran" in header:
@@ -246,7 +347,7 @@ def _compare_comparison_md(committed: Path, regen: Path) -> None:
                     _compare_float(a, b, key_path=f"{key}[{j}]")
                 continue
             if c_cell != r_cell:
-                raise AssertionError(f"comparison.md text mismatch at {key}: {c_cell!r} vs {r_cell!r}")
+                _REPORT.record_other(f"comparison.md text mismatch at {key}: {c_cell!r} vs {r_cell!r}")
         data_row_idx += 1
 
 
@@ -255,9 +356,11 @@ def _compare_csv(committed: Path, regen: Path) -> None:
         rc = list(csv.DictReader(fc))
         rr = list(csv.DictReader(fr))
     if [r.keys() for r in rc] != [r.keys() for r in rr]:
-        raise AssertionError("comparison.csv column mismatch")
+        _REPORT.record_other("comparison.csv column mismatch")
+        return
     if len(rc) != len(rr):
-        raise AssertionError(f"comparison.csv row count {len(rc)} vs {len(rr)}")
+        _REPORT.record_other(f"comparison.csv row count {len(rc)} vs {len(rr)}")
+        return
     for i, (c_row, n_row) in enumerate(zip(rc, rr)):
         for key in c_row:
             cv, nv = c_row[key], n_row[key]
@@ -268,7 +371,7 @@ def _compare_csv(committed: Path, regen: Path) -> None:
                 _compare_float(float(cv), float(nv), key_path=path)
             except ValueError:
                 if cv != nv:
-                    raise AssertionError(f"string mismatch at {path}: {cv!r} vs {nv!r}") from None
+                    _REPORT.record_other(f"string mismatch at {path}: {cv!r} vs {nv!r}")
 
 
 def _readme_table_block_from_text(readme: str) -> str:
@@ -331,6 +434,87 @@ def _run_regeneration(tmp: Path) -> None:
         subprocess.run([PYTHON, f"{rel}/targets.py"], cwd=ROOT, env=env, check=True)
 
 
+def _perturb_float_leaf(value: float, key_path: str, rng: random.Random, rtol_noise: float) -> float:
+    if _is_thesis_constant_key(key_path):
+        return value
+    rtol, _atol, tol_class = _numeric_tolerances(key_path)
+    if tol_class == "thesis_exact":
+        return value
+    max_rel = rtol_noise if _is_derived_metric_key(key_path) else min(rtol_noise, rtol * 0.999)
+    sign = -1.0 if rng.random() < 0.5 else 1.0
+    frac = sign * rng.random() * max_rel
+    return float(value * (1.0 + frac))
+
+
+def _perturb_json_tree(obj: Any, rng: random.Random, rtol_noise: float, path: str = "$") -> Any:
+    if isinstance(obj, dict):
+        return {
+            k: _perturb_json_tree(v, rng, rtol_noise, f"{path}.{k}")
+            for k, v in obj.items()
+        }
+    if isinstance(obj, list):
+        return [
+            _perturb_json_tree(v, rng, rtol_noise, f"{path}[{i}]")
+            for i, v in enumerate(obj)
+        ]
+    if isinstance(obj, bool):
+        return obj
+    if isinstance(obj, int) and not isinstance(obj, bool):
+        return obj
+    if isinstance(obj, float):
+        return _perturb_float_leaf(float(obj), path, rng, rtol_noise)
+    return obj
+
+
+def _perturb_csv_file(path: Path, rng: random.Random, rtol_noise: float) -> None:
+    with path.open(encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+        fieldnames = rows[0].keys() if rows else []
+    out_rows: list[dict[str, str]] = []
+    for i, row in enumerate(rows):
+        new_row = dict(row)
+        for key, val in row.items():
+            if not val:
+                continue
+            try:
+                num = float(val)
+            except ValueError:
+                continue
+            json_path = f"comparison.csv[{i}].{key}"
+            noisy = _perturb_float_leaf(num, json_path, rng, rtol_noise)
+            new_row[key] = format(noisy, ".16g")
+        out_rows.append(new_row)
+    with path.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(out_rows)
+
+
+def _perturb_verify_tree(root: Path, rng: random.Random, rtol_noise: float) -> None:
+    """Apply relative noise to toleranced floats in regenerated artifacts (not thesis-exact exports)."""
+    skip_json = {
+        "02-analytical/results/thesis_nastran_reference.json",
+    }
+    for stage in ("03-aero", "04-flutter", "05-control", "06-actuator"):
+        skip_json.add(f"{stage}/results/targets.json")
+
+    for src in root.rglob("*.json"):
+        rel = src.relative_to(root).as_posix()
+        if "results" not in rel.split("/"):
+            continue
+        if rel in skip_json:
+            continue
+        data = json.loads(src.read_text(encoding="utf-8"))
+        src.write_text(
+            json.dumps(_perturb_json_tree(data, rng, rtol_noise), indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    csv_path = root / "02-analytical/results/comparison.csv"
+    if csv_path.is_file():
+        _perturb_csv_file(csv_path, rng, rtol_noise)
+
+
 def _walk_numeric_leaves(obj: Any, path: str = "$"):
     if isinstance(obj, dict):
         for k, v in obj.items():
@@ -343,7 +527,6 @@ def _walk_numeric_leaves(obj: Any, path: str = "$"):
 
 
 def audit_near_zero_tolerances() -> list[str]:
-    """List committed JSON leaves with |value| < 1e-3 and their verify tolerance class."""
     lines: list[str] = []
     seen: set[tuple[str, str]] = set()
     files: list[Path] = []
@@ -371,80 +554,167 @@ def audit_near_zero_tolerances() -> list[str]:
     return lines
 
 
-def main() -> None:
-    """Regenerate into a temp tree and compare to the last committed (git HEAD) artifacts.
+def _compare_artifact_trees(
+    *,
+    committed_root: Path,
+    regen_root: Path,
+    git_materialize: Callable[[str, Path], Path] | None = None,
+) -> None:
+    """Compare regenerated tree to committed baseline (git HEAD paths or explicit roots)."""
 
-    Using git HEAD (not the working tree) keeps `make all` honest: `make results` may refresh
-    results/ on disk before this script runs, but drift is still detected if those writes were
-    not committed.
-    """
+    def mat(rel: str, dest: Path) -> Path:
+        if git_materialize is not None:
+            return git_materialize(rel, dest)
+        src = committed_root / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(src.read_bytes())
+        return dest
+
+    regen_analytical = regen_root / "02-analytical" / "results"
+    committed_staging = committed_root / "committed-staging"
+    analytical_names = (
+        "comparison.csv",
+        "comparison.md",
+        "summary.json",
+        "convergence.json",
+        "validation.json",
+        "thesis_nastran_reference.json",
+    )
+    for name in analytical_names:
+        rel = f"02-analytical/results/{name}"
+        committed_path = mat(rel, committed_staging / rel)
+        regen_path = regen_analytical / name
+        if name.endswith(".csv"):
+            _compare_csv(committed_path, regen_path)
+        elif name.endswith(".md"):
+            if name == "comparison.md":
+                _compare_comparison_md(committed_path, regen_path)
+            else:
+                _compare_text(regen_path, committed_path)
+        else:
+            _compare_json(_load_json(committed_path), _load_json(regen_path))
+
+    fig_rels = (
+        _git_tree_paths("02-analytical/results/figure_data")
+        if git_materialize is not None
+        else [
+            p.relative_to(committed_root / "02-analytical/results").as_posix()
+            for p in (committed_root / "02-analytical/results/figure_data").glob("*.json")
+        ]
+    )
+    if not fig_rels:
+        _REPORT.record_other("no figure_data/*.json in committed baseline")
+        return
+    regen_fig = regen_analytical / "figure_data"
+    for rel in sorted(fig_rels):
+        if not rel.endswith(".json"):
+            continue
+        full_rel = (
+            rel
+            if rel.startswith("02-analytical")
+            else f"02-analytical/results/figure_data/{Path(rel).name}"
+        )
+        committed_path = mat(full_rel, committed_staging / full_rel)
+        _compare_json(
+            _load_json(committed_path),
+            _load_json(regen_fig / Path(rel).name),
+            path=f"figure_data/{Path(rel).name}",
+        )
+
+    committed_cmp_md = committed_staging / "02-analytical/results/comparison.md"
+    expected_readme = _regen_readme_table(committed_cmp_md).strip()
+    if git_materialize is not None:
+        readme_at_head = _git_show_text("README.md")
+        if _readme_table_block_from_text(readme_at_head) != expected_readme:
+            _REPORT.record_other("README frequency table block at HEAD does not match headline_table()")
+    for stage in ("03-aero", "04-flutter", "05-control", "06-actuator"):
+        rel = f"{stage}/results/targets.json"
+        committed_path = mat(rel, committed_staging / rel)
+        regen = regen_root / stage / "results" / "targets.json"
+        if not regen.is_file():
+            _REPORT.record_other(f"missing regenerated {regen}")
+            continue
+        _compare_json(_load_json(committed_path), _load_json(regen))
+
+    struct_rel = "01-structure/results/structure_summary.json"
+    _compare_json(
+        _load_json(mat(struct_rel, committed_staging / struct_rel)),
+        _load_json(regen_root / struct_rel),
+    )
+
+
+def run_verify(*, git_baseline: bool = True) -> None:
+    global _REPORT
+    _REPORT = VerifyReport()
     with tempfile.TemporaryDirectory(prefix="afs-wing-verify-") as tmpdir:
         tmp = Path(tmpdir)
         committed_root = tmp / "committed"
         _run_regeneration(tmp)
-        regen_analytical = tmp / "02-analytical" / "results"
-
-        analytical_names = (
-            "comparison.csv",
-            "comparison.md",
-            "summary.json",
-            "convergence.json",
-            "validation.json",
-            "thesis_nastran_reference.json",
-        )
-        for name in analytical_names:
-            rel = f"02-analytical/results/{name}"
-            committed_path = _git_materialize(rel, committed_root / rel)
-            regen_path = regen_analytical / name
-            if name.endswith(".csv"):
-                _compare_csv(committed_path, regen_path)
-            elif name.endswith(".md"):
-                if name == "comparison.md":
-                    _compare_comparison_md(committed_path, regen_path)
-                else:
-                    _compare_text(regen_path, committed_path)
-            else:
-                _compare_json(_load_json(committed_path), _load_json(regen_path))
-
-        fig_rels = _git_tree_paths("02-analytical/results/figure_data")
-        if not fig_rels:
-            raise AssertionError("no figure_data/*.json tracked at HEAD")
-        regen_fig = regen_analytical / "figure_data"
-        for rel in sorted(fig_rels):
-            if not rel.endswith(".json"):
-                continue
-            committed_path = _git_materialize(rel, committed_root / rel)
-            _compare_json(
-                _load_json(committed_path),
-                _load_json(regen_fig / Path(rel).name),
-                path=f"figure_data/{Path(rel).name}",
+        if git_baseline:
+            _compare_artifact_trees(
+                committed_root=committed_root,
+                regen_root=tmp,
+                git_materialize=lambda rel, dest: _git_materialize(rel, dest),
             )
+        else:
+            _compare_artifact_trees(committed_root=committed_root, regen_root=tmp)
+    _REPORT.finish()
 
-        committed_cmp_md = committed_root / "02-analytical/results/comparison.md"
-        expected_readme = _regen_readme_table(committed_cmp_md).strip()
-        readme_at_head = _git_show_text("README.md")
-        if _readme_table_block_from_text(readme_at_head) != expected_readme:
-            raise AssertionError("README frequency table block at HEAD does not match headline_table()")
 
-        for stage in ("03-aero", "04-flutter", "05-control", "06-actuator"):
-            rel = f"{stage}/results/targets.json"
-            committed_path = _git_materialize(rel, committed_root / rel)
-            regen = tmp / stage / "results" / "targets.json"
-            if not regen.is_file():
-                raise AssertionError(f"missing regenerated {regen}")
-            _compare_json(_load_json(committed_path), _load_json(regen))
-
-        struct_rel = "01-structure/results/structure_summary.json"
-        _compare_json(
-            _load_json(_git_materialize(struct_rel, committed_root / struct_rel)),
-            _load_json(tmp / struct_rel),
+def run_self_check_noise(rtol_noise: float = 5e-6) -> None:
+    """Committed baseline = git HEAD; regenerated tree is fresh output with noise on floats."""
+    global _REPORT
+    rng = random.Random(42)
+    with tempfile.TemporaryDirectory(prefix="afs-wing-noise-") as tmpdir:
+        tmp = Path(tmpdir)
+        committed_root = tmp / "committed"
+        committed_root.mkdir()
+        _run_regeneration(tmp)
+        _perturb_verify_tree(tmp, rng, rtol_noise)
+        _REPORT = VerifyReport()
+        _compare_artifact_trees(
+            committed_root=committed_root,
+            regen_root=tmp,
+            git_materialize=lambda rel, dest: _git_materialize(rel, dest),
         )
+        _REPORT.finish()
+    print(f"self-check noise (rtol_noise={rtol_noise}): PASS")
 
+
+def run_self_check_real_perturbation() -> None:
+    global _REPORT
+    import shutil
+
+    with tempfile.TemporaryDirectory(prefix="afs-wing-perturb-") as tmpdir:
+        tmp = Path(tmpdir)
+        _run_regeneration(tmp)
+        committed_root = tmp / "bad-committed"
+        shutil.copytree(
+            tmp,
+            committed_root,
+            dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns("bad-committed", "clean-regen"),
+        )
+        bad_csv = committed_root / "02-analytical/results/comparison.csv"
+        text = bad_csv.read_text(encoding="utf-8")
+        text = text.replace("15.382108149585333", "15.882108149585333", 1)
+        bad_csv.write_text(text, encoding="utf-8")
+        regen_root = tmp / "clean-regen"
+        _run_regeneration(regen_root)
+        _REPORT = VerifyReport()
+        _compare_artifact_trees(committed_root=committed_root, regen_root=regen_root, git_materialize=None)
+        if not _REPORT.numeric_mismatches and not _REPORT.other_mismatches:
+            raise SystemExit("self-check: expected rr_baseline perturbation to fail, but verify passed")
+        print("self-check rr_baseline +0.5 Hz perturbation: FAIL (expected)")
+
+
+def main() -> None:
+    run_verify(git_baseline=True)
     print(
         f"verify-generated-artifacts: OK "
-        f"(COMPUTED_RTOL={COMPUTED_RTOL}, COMPUTED_ATOL={COMPUTED_ATOL}, "
-        f"MYSTRAN_RTOL={MYSTRAN_RTOL}, MYSTRAN_PCT_ATOL={MYSTRAN_PCT_ATOL}, "
-        f"MYSTRAN_HZ_ATOL={MYSTRAN_HZ_ATOL}, baseline=git HEAD, figures via figure_data/*.json)"
+        f"(COMPUTED_RTOL={COMPUTED_RTOL}, COMPUTED_METRIC_ATOL_PP={COMPUTED_METRIC_ATOL_PP}, "
+        f"MYSTRAN_RTOL={MYSTRAN_RTOL}, MYSTRAN_METRIC_ATOL_PP={MYSTRAN_METRIC_ATOL_PP}, "
+        f"MYSTRAN_HZ_ATOL={MYSTRAN_HZ_ATOL}, baseline=git HEAD)"
     )
 
 
@@ -456,5 +726,9 @@ if __name__ == "__main__":
         print("| --- | --- | --- | --- |")
         for row in rows:
             print(row)
+        sys.exit(0)
+    if len(sys.argv) > 1 and sys.argv[1] == "--self-check":
+        run_self_check_noise()
+        run_self_check_real_perturbation()
         sys.exit(0)
     main()

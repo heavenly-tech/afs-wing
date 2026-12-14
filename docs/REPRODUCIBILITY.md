@@ -9,23 +9,67 @@ All **model outputs** shown in README tables, Typst reports, and committed `resu
 3. `make pdfs` — Typst reports reading `results/*.json` / `csv()`.
 4. `scripts/verify-generated-artifacts.py` — regenerates into a temporary tree and compares to **git HEAD** (not the working tree), so a preceding `make results` cannot mask uncommitted drift.
 
+## Mismatch reporting
+
+`verify-generated-artifacts` **collects every mismatch** across artifacts (numeric and text), prints path, committed vs regenerated values, tolerance class, `abs_diff` / `rel_diff`, then exits non-zero once. It does not stop at the first failure.
+
 ## Tolerances (`scripts/verify-generated-artifacts.py`)
+
+Constants at the top of `scripts/verify-generated-artifacts.py`:
+
+| Class | `rtol` | `atol` | Applies to |
+| --- | ---: | ---: | --- |
+| **Computed physical** | `1e-6` | `1e-9` | Hz, masses, stiffness, solver scalars (not derived metrics). |
+| **MYSTRAN physical** | `1e-5` | `1e-6` Hz | `mystran_hz`, MYSTRAN `values_hz` figure series, other MYSTRAN absolute frequencies. |
+| **Computed derived metric** | `1e-6` | see below | Percent / error / difference fields on computed inputs. |
+| **MYSTRAN derived metric** | `1e-5` | see below | Same field shapes when MYSTRAN participates (path or series name contains `mystran`). |
+| **Normalized shapes** | `1e-6` | `1e-4` | `w_normalized`, `theta_normalized` in `figure_data`. |
+| **Thesis literals** | `0` | `0` | `thesis_analytical_hz`, `thesis_reference`, `modal_table5`, etc. (exact). |
+
+### Derived metrics (error propagation, one rule)
+
+Any JSON/CSV leaf matching **metric type** (not a per-path list) uses an absolute floor in **percentage points** (pp):
+
+- Leaf ends with `_pct`, contains `rel_error`, starts with `pct_diff_` or `diff_`, contains `_vs_`, or contains `rel_diff`.
+
+Input class sets `rtol_base` (`COMPUTED_RTOL` or `MYSTRAN_RTOL`). With **`METRIC_SAFETY = 5`**:
+
+```text
+atol_pp = 100 × 2 × rtol_base × METRIC_SAFETY
+```
+
+| Input class | `rtol_base` | `atol_pp` (pp) |
+| --- | ---: | ---: |
+| Computed | `1e-6` | **`1e-3`** (0.001 pp) |
+| MYSTRAN | `1e-5` | **`1e-2`** (0.01 pp) |
+
+`rtol` on metrics is still `rtol_base`; the absolute floor absorbs near-zero relative-error values and cross-architecture drift on differenced quantities.
+
+### Artifacts
 
 | Artifact | Policy |
 | --- | --- |
-| `02-analytical/results/comparison.csv` | Model Hz and **`pct_diff_*` / `diff_*`** columns: **`rtol=1e-6`**, **`atol=1e-9`**. **`thesis_analytical_hz`** (and comment text): **exact** thesis constants only—not derived columns whose names mention thesis. |
-| `02-analytical/results/summary.json`, `validation.json`, `convergence.json` | Same split: solver outputs toleranced; `thesis_analytical_hz`, `thesis_reference`, `modal_table5`, printed-matrix thesis literals **exact**. |
-| `02-analytical/results/comparison.md` | Main table cells compared **numerically** (`rtol`/`atol` as above); static prose and thesis MSC Nastran reference rows **exact**. |
-| `02-analytical/results/thesis_nastran_reference.json` | **Exact** JSON match (thesis FE Table 5 reference only). |
-| `02-analytical/results/figure_data/*.json` | **Exact** JSON match (underlying plot series). PNG files under `figures/` are regenerated but **not** byte-compared in CI; drift is caught via `figure_data`. |
-| README `<!-- results:frequency-table:* -->` block | **Exact** match to `headline_table()` applied to `comparison.md`. |
-| `*/results/targets.json` (stages 03–06) | **Exact** JSON match (deterministic export from `thesis_data` + geometry-derived constants). |
-| `01-structure/results/structure_summary.json` | Same numeric rules as `summary.json` slice. |
-| MYSTRAN-related fields (path or column name contains `mystran`) | **`MYSTRAN_RTOL=1e-5`** plus an absolute floor: **`MYSTRAN_PCT_ATOL=1e-4`** (percentage points) on `*_pct` / `mystran_vs_fe_*` / `diff_mystran_*`; **`MYSTRAN_HZ_ATOL=1e-6` Hz** on `mystran_hz` and MYSTRAN `values_hz` figure series. |
-| Normalized mode-shape samples (`w_normalized`, `theta_normalized` in `figure_data`) | **`COMPUTED_RTOL=1e-6`**, **`COMPUTED_SHAPE_ATOL=1e-4`**. |
-| Other computed numerics | **`COMPUTED_RTOL=1e-6`**, **`COMPUTED_ATOL=1e-9`**. |
+| `02-analytical/results/comparison.csv` | Numeric columns per rules above; comment strings exact. |
+| `02-analytical/results/summary.json`, `validation.json`, `convergence.json` | Thesis literals exact; numerics toleranced. |
+| `02-analytical/results/comparison.md` | Main table cells compared numerically; static prose exact. |
+| `02-analytical/results/thesis_nastran_reference.json` | **Exact** JSON match. |
+| `02-analytical/results/figure_data/*.json` | Numeric compare via rules above. |
+| README `<!-- results:frequency-table:* -->` block | **Exact** match to `headline_table()` from `comparison.md` at HEAD. |
+| `*/results/targets.json` (stages 03–06) | **Exact** JSON match. |
+| `01-structure/results/structure_summary.json` | Same numeric rules as analytical summaries. |
 
-Constants are defined at the top of `scripts/verify-generated-artifacts.py`. Run `python3 scripts/verify-generated-artifacts.py --audit-tolerances` for every committed leaf with `|value| < 1e-3` and its tolerance class.
+Run `python3 scripts/verify-generated-artifacts.py --audit-tolerances` for every committed leaf with `|value| < 1e-3` and its tolerance class.
+
+### Self-check (`--self-check`)
+
+Before push, CI maintainers can run:
+
+```bash
+python3 scripts/verify-generated-artifacts.py --self-check
+```
+
+1. **Noise** — git HEAD vs fresh regeneration with **relative noise up to `5e-6`** on toleranced floats (metrics use full `5e-6`; physical leaves use `min(5e-6, rtol_base)` so HEAD-vs-regen stays within physical `rtol`). Must **PASS** (no field tighter than needed).
+2. **Real perturbation** — committed `comparison.csv` with `rr_baseline_hz` shifted by **+0.5 Hz** vs clean regen must **FAIL**.
 
 ## Local workflow
 
