@@ -21,6 +21,10 @@ Constants at the top of `scripts/verify-generated-artifacts.py`:
 | --- | ---: | ---: | --- |
 | **Computed physical** | `1e-5` | `1e-9` | Hz, masses, stiffness, solver scalars (not derived metrics). |
 | **MYSTRAN physical** | `1e-4` | `0.05` Hz (override `AFS_WING_VERIFY_MYSTRAN_HZ_ATOL`) | Every regenerated-vs-**git HEAD** `mystran_hz` leaf (see below). Woodpecker runs `scripts/measure-mystran-verify-drift.py` after `make all` (before `verify-generated-artifacts`) and prints `max_abs_hz` / `max_rel`. **Measured verify drift (commit `510e89b`):** `max_abs_hz = 0.000` Hz on both **Linux/aarch64** (macmini) and **Linux/x86_64** (12 `mystran_hz` leaves); **`0.05` Hz** is the absolute margin above that measurement. Verify checks MYSTRAN **reproducibility**, not the larger MYSTRAN-vs–beam-FE cross-method gap (~0.27 Hz on paired `2nd bending`). |
+| **Computed derived metric** | `1e-5` | see below | Percent / error / difference fields on computed inputs. |
+| **MYSTRAN derived metric** | `1e-5` | see below | Same field shapes when MYSTRAN participates (path or series name contains `mystran`). |
+| **Normalized shapes** | `1e-5` | `1e-5` | Any `*_normalized` mode-shape ordinate in `figure_data` (e.g. `w_normalized`, `theta_normalized`, `twist_c_half_normalized`). |
+| **Thesis literals** | `0` | `0` | `thesis_analytical_hz`, `thesis_reference`, `modal_table5`, etc. (exact). |
 
 ### Verify pass rule (physical Hz)
 
