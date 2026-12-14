@@ -19,12 +19,66 @@ from typing import Literal, Sequence
 import numpy as np
 from scipy.linalg import eigh
 
+from common import wing_runtime
 from common.thesis_data import (
     ACTUATOR_MASS_POINT,
     WING_GEOMETRY,
     WING_SECTIONS,
     WingSection,
 )
+
+
+def _resolve_fe_kwargs(
+    *,
+    sections: Sequence[WingSection] | None,
+    span_b: float | None,
+    chord_c: float | None,
+    actuator_mass: float | None,
+    actuator_x: float | None,
+    actuator_y: float | None,
+) -> tuple[Sequence[WingSection], float, float, float, float, float]:
+    geom = wing_runtime.geometry_or_default()
+    act = wing_runtime.actuator_or_default()
+    sec = wing_runtime.sections_or_default() if sections is None else sections
+    return (
+        sec,
+        float(span_b if span_b is not None else geom["span_b"]),
+        float(chord_c if chord_c is not None else geom["chord_c"]),
+        float(actuator_mass if actuator_mass is not None else act["mass_kg"]),
+        float(actuator_x if actuator_x is not None else act["x_m"]),
+        float(actuator_y if actuator_y is not None else act["y_m"]),
+    )
+
+
+def validate_beam_mesh_nodes(
+    n_elements: int,
+    *,
+    sections: Sequence[WingSection] | None = None,
+    span_b: float | None = None,
+    actuator_y: float | None = None,
+) -> np.ndarray:
+    """Return y_nodes if section boundaries and actuator_y are mesh nodes."""
+    sec, b, _c, _m, _x, ay = _resolve_fe_kwargs(
+        sections=sections,
+        span_b=span_b,
+        chord_c=None,
+        actuator_mass=None,
+        actuator_x=None,
+        actuator_y=actuator_y,
+    )
+    n_sec = len(sec)
+    if n_elements < n_sec or n_elements % n_sec != 0:
+        raise ValueError(
+            f"n_elements must be a positive multiple of the section count ({n_sec}) "
+            "so every section boundary is a mesh node"
+        )
+    y_nodes = np.linspace(0.0, b, n_elements + 1)
+    for s in sec:
+        if not np.any(np.isclose(y_nodes, s.y_start, atol=1e-12)):
+            raise ValueError(f"Section boundary y={s.y_start} is not a mesh node")
+        if not np.any(np.isclose(y_nodes, s.y_end, atol=1e-12)):
+            raise ValueError(f"Section boundary y={s.y_end} is not a mesh node")
+    return y_nodes
 
 MassFormulation = Literal["consistent", "lumped"]
 
@@ -174,28 +228,29 @@ def _element_mass(
 
 def assemble_beam_fe(
     n_elements: int = 96,
-    sections: Sequence[WingSection] = WING_SECTIONS,
-    span_b: float = WING_GEOMETRY["span_b"],
-    chord_c: float = WING_GEOMETRY["chord_c"],
-    actuator_mass: float = ACTUATOR_MASS_POINT["mass_kg"],
-    actuator_x: float = ACTUATOR_MASS_POINT["x_m"],
-    actuator_y: float = ACTUATOR_MASS_POINT["y_m"],
+    sections: Sequence[WingSection] | None = None,
+    span_b: float | None = None,
+    chord_c: float | None = None,
+    actuator_mass: float | None = None,
+    actuator_x: float | None = None,
+    actuator_y: float | None = None,
     mass_formulation: MassFormulation = "consistent",
 ) -> dict[str, np.ndarray]:
-    """Assemble global K, K_b, K_t, M, M_b, M_t, M_c for the 3-section wing beam.
-
-    n_elements must be a positive multiple of 3 so that section boundaries at
-    y = 0.5 m and y = 1.0 m are exact mesh nodes.
-    """
-    if n_elements < 3 or n_elements % 3 != 0:
-        raise ValueError("n_elements must be a multiple of 3 (to place nodes at 0.5 and 1.0 m)")
-
-    y_nodes = np.linspace(0.0, span_b, n_elements + 1)
-    for sec in sections:
-        if not np.any(np.isclose(y_nodes, sec.y_start, atol=1e-12)):
-            raise ValueError(f"Section boundary y={sec.y_start} is not a mesh node")
-        if not np.any(np.isclose(y_nodes, sec.y_end, atol=1e-12)):
-            raise ValueError(f"Section boundary y={sec.y_end} is not a mesh node")
+    """Assemble global K, K_b, K_t, M, M_b, M_t, M_c for the wing beam."""
+    sections, span_b, chord_c, actuator_mass, actuator_x, actuator_y = _resolve_fe_kwargs(
+        sections=sections,
+        span_b=span_b,
+        chord_c=chord_c,
+        actuator_mass=actuator_mass,
+        actuator_x=actuator_x,
+        actuator_y=actuator_y,
+    )
+    y_nodes = validate_beam_mesh_nodes(
+        n_elements,
+        sections=sections,
+        span_b=span_b,
+        actuator_y=actuator_y,
+    )
 
     ndof = 3 * (n_elements + 1)
     K_b = np.zeros((ndof, ndof), dtype=float)
@@ -422,12 +477,12 @@ def solve_beam_fe(
     n_elements: int = 96,
     mass_formulation: MassFormulation = "consistent",
     n_modes: int = 10,
-    sections: Sequence[WingSection] = WING_SECTIONS,
-    span_b: float = WING_GEOMETRY["span_b"],
-    chord_c: float = WING_GEOMETRY["chord_c"],
-    actuator_mass: float = ACTUATOR_MASS_POINT["mass_kg"],
-    actuator_x: float = ACTUATOR_MASS_POINT["x_m"],
-    actuator_y: float = ACTUATOR_MASS_POINT["y_m"],
+    sections: Sequence[WingSection] | None = None,
+    span_b: float | None = None,
+    chord_c: float | None = None,
+    actuator_mass: float | None = None,
+    actuator_x: float | None = None,
+    actuator_y: float | None = None,
 ) -> BeamFEResult:
     """Solve the 3-section wing cantilever beam FE modal problem."""
     assembled = assemble_beam_fe(

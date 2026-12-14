@@ -18,8 +18,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+from common import wing_runtime
 from common.thesis_data import (
-    ACTUATOR_MASS_POINT,
     PRINTED_MATRICES,
     STAGE03_FLUTTER_TARGETS,
     THESIS_FE_MODEL_SUMMARY,
@@ -43,11 +43,17 @@ from analytical.rayleigh_ritz import (
 STAGE_DIR = Path(__file__).resolve().parents[2]
 _REPO_ROOT = STAGE_DIR.parent
 _VERIFY_ROOT = os.environ.get("AFS_WING_VERIFY_ROOT")
+_BUILD_ROOT = os.environ.get("AFS_WING_BUILD_STAGE_ROOT")
 if _VERIFY_ROOT:
     _vroot = Path(_VERIFY_ROOT)
     RESULTS_DIR = _vroot / "02-analytical" / "results"
     FIGURES_DIR = _vroot / "02-analytical" / "figures"
     OUT_DIR = _vroot / "02-analytical" / "out" / "mystran"
+elif _BUILD_ROOT:
+    _broot = Path(_BUILD_ROOT)
+    RESULTS_DIR = _broot / "results"
+    FIGURES_DIR = _broot / "figures"
+    OUT_DIR = _broot / "out" / "mystran"
 else:
     RESULTS_DIR = STAGE_DIR / "results"
     FIGURES_DIR = STAGE_DIR / "figures"
@@ -84,9 +90,11 @@ def _pct_diff(value: float | None, ref: float | None) -> float | None:
 
 def _run_uniform_analytical_validation(n_elements: int) -> dict:
     """Validate beam_fe (S = 0, uniform properties) against closed-form formulas."""
-    L = WING_GEOMETRY["span_b"]
-    sec = WING_SECTIONS[0]
-    c = WING_GEOMETRY["chord_c"]
+    geom = wing_runtime.geometry_or_default()
+    sections = wing_runtime.sections_or_default()
+    L = geom["span_b"]
+    sec = sections[0]
+    c = geom["chord_c"]
     ei = sec.ei
     gj = sec.gj
     m_len = sec.rho_a * c
@@ -166,14 +174,15 @@ def _run_mesh_convergence() -> dict:
         records.append(
             {
                 "n_elements": n_el,
-                "elements_per_section": n_el // 3,
+                "elements_per_section": n_el // wing_runtime.beam_mesh_divisor(),
                 "first_4_ascending_hz": [float(m.frequency_hz) for m in res.modes[:4]],
                 "paired_hz": paired,
             }
         )
 
     finest = records[-1]
-    chosen = next(r for r in records if r["n_elements"] == CHOSEN_N_ELEMENTS)
+    n_chosen = wing_runtime.chosen_beam_n_elements()
+    chosen = next(r for r in records if r["n_elements"] == n_chosen)
 
     # Check relative change of each mesh vs finest mesh
     for rec in records:
@@ -207,7 +216,7 @@ def _run_mesh_convergence() -> dict:
 
     return {
         "meshes": list(CONVERGENCE_MESHES),
-        "chosen_n_elements": CHOSEN_N_ELEMENTS,
+        "chosen_n_elements": n_chosen,
         "finest_n_elements": CONVERGENCE_MESHES[-1],
         "records": records,
         "monotonic_first_4_ascending": monotonic_first_4_ascending,
@@ -433,7 +442,7 @@ def _plot_mode_shapes_fe(fe_res: BeamFEResult, out_path: Path) -> None:
     """Plot normalized w(y) and theta(y) for the 4 paired Beam FE modes."""
     fig, axes = plt.subplots(2, 2, figsize=(9.2, 6.2), sharex=True, constrained_layout=True)
     y = fe_res.y_nodes
-    c_half = 0.5 * WING_GEOMETRY["chord_c"]
+    c_half = 0.5 * wing_runtime.geometry_or_default()["chord_c"]
 
     ordered_labels = ("1st torsion", "1st bending", "2nd torsion", "2nd bending")
     for ax, label in zip(axes.flat, ordered_labels):
@@ -452,7 +461,7 @@ def _plot_mode_shapes_fe(fe_res: BeamFEResult, out_path: Path) -> None:
         ax.axhline(0.0, color="#888888", lw=0.7)
         for xb in (0.5, 1.0):
             ax.axvline(xb, color="#bbbbbb", lw=0.8, ls=":")
-        ax.axvline(ACTUATOR_MASS_POINT["y_m"], color="#2e7d32", lw=0.9, ls="-.", alpha=0.8)
+        ax.axvline(wing_runtime.actuator_or_default()["y_m"], color="#2e7d32", lw=0.9, ls="-.", alpha=0.8)
 
         ax.set_title(
             f"{label.capitalize()} (FE mode {m.mode_index}, {m.frequency_hz:.2f} Hz, "
@@ -504,7 +513,7 @@ def _plot_mode_shapes_rr(
     """Plot the 4 Rayleigh-Ritz rebuilt mode shapes overlaid with converged Beam FE."""
     fig, axes = plt.subplots(2, 2, figsize=(9.2, 6.2), sharex=True, constrained_layout=True)
     y = fe_res.y_nodes
-    c_half = 0.5 * WING_GEOMETRY["chord_c"]
+    c_half = 0.5 * wing_runtime.geometry_or_default()["chord_c"]
 
     ordered_labels = ("1st torsion", "1st bending", "2nd torsion", "2nd bending")
     for ax, label in zip(axes.flat, ordered_labels):
@@ -583,7 +592,8 @@ def _plot_mesh_convergence(conv: dict, out_path: Path) -> None:
         errs_safe = [max(e, 1e-6) for e in errs]
         ax2.loglog(meshes[:-1], errs_safe, marker=markers[label], color=colors[label], lw=1.7, label=label)
 
-    ax1.axvline(CHOSEN_N_ELEMENTS, color="#555555", ls="--", lw=1.0, label=f"Chosen N={CHOSEN_N_ELEMENTS}")
+    n_plot = wing_runtime.chosen_beam_n_elements()
+    ax1.axvline(n_plot, color="#555555", ls="--", lw=1.0, label=f"Chosen N={n_plot}")
     ax1.set_xscale("log", base=2)
     ax1.set_xticks(meshes)
     ax1.set_xticklabels([str(m) for m in meshes])
@@ -595,7 +605,7 @@ def _plot_mesh_convergence(conv: dict, out_path: Path) -> None:
 
     finest_n = conv["finest_n_elements"]
     ax2.axhline(0.1, color="#333333", ls="--", lw=1.0, label="0.1% threshold")
-    ax2.axvline(CHOSEN_N_ELEMENTS, color="#555555", ls=":", lw=1.0)
+    ax2.axvline(n_plot, color="#555555", ls=":", lw=1.0)
     ax2.set_xticks(meshes[:-1])
     ax2.set_xticklabels([str(m) for m in meshes[:-1]])
     ax2.set_xlabel("Total beam elements N")
@@ -609,7 +619,7 @@ def _plot_mesh_convergence(conv: dict, out_path: Path) -> None:
         "mesh_convergence",
         {
             "meshes": meshes,
-            "chosen_n_elements": CHOSEN_N_ELEMENTS,
+            "chosen_n_elements": wing_runtime.chosen_beam_n_elements(),
             "records": conv["records"],
         },
     )
@@ -624,7 +634,7 @@ def _plot_method_comparison(rows: list[dict], out_path: Path) -> None:
     labels = [r["mode_description"] for r in rows]
     series = [
         ("RR baseline", [r["rr_rebuilt_hz"] for r in rows], "#1f4e79"),
-        (f"Beam FE converged (N={CHOSEN_N_ELEMENTS})", [r["beam_fe_hz"] for r in rows], "#2e7d32"),
+        (f"Beam FE converged (N={wing_runtime.chosen_beam_n_elements()})", [r["beam_fe_hz"] for r in rows], "#2e7d32"),
     ]
     if all(r["mystran_hz"] is not None for r in rows):
         series.append(("MYSTRAN SOL 103", [r["mystran_hz"] for r in rows], "#8bc34a"))
@@ -669,10 +679,19 @@ def _plot_method_comparison(rows: list[dict], out_path: Path) -> None:
     plt.close(fig)
 
 
+def _analysis_params() -> tuple[int, int, bool]:
+    active = wing_runtime.get()
+    n_el = wing_runtime.chosen_beam_n_elements()
+    n_modes = active.n_modes if active else 10
+    run_mys = active.run_mystran if active else True
+    return n_el, n_modes, run_mys
+
+
 def run_all() -> dict:
     """Execute all Stage 01 computations, write JSON/CSV/MD results and PNG figures."""
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+    n_chosen, n_modes, run_mystran = _analysis_params()
 
     rr_rebuilt = solve_rayleigh_ritz_rebuilt()
     rr_printed = solve_rayleigh_ritz_printed()
@@ -685,11 +704,24 @@ def run_all() -> dict:
         m33_breakdown=m33_breakdown,
     )
 
-    fe_consistent = solve_beam_fe(n_elements=CHOSEN_N_ELEMENTS, mass_formulation="consistent", n_modes=10)
-    fe_lumped = solve_beam_fe(n_elements=CHOSEN_N_ELEMENTS, mass_formulation="lumped", n_modes=10)
-    mystran_res = run_mystran_modal(work_dir=OUT_DIR, n_elements=CHOSEN_N_ELEMENTS, n_modes=10)
+    fe_consistent = solve_beam_fe(n_elements=n_chosen, mass_formulation="consistent", n_modes=n_modes)
+    fe_lumped = solve_beam_fe(n_elements=n_chosen, mass_formulation="lumped", n_modes=n_modes)
+    if run_mystran:
+        mystran_res = run_mystran_modal(work_dir=OUT_DIR, n_elements=n_chosen, n_modes=n_modes)
+    else:
+        mystran_res = MystranResult(
+            available=False,
+            status="not_run",
+            reason="run_mystran disabled in wing configuration",
+            deck_path=str(OUT_DIR / "wing_sol103.dat"),
+            f06_path=None,
+            n_elements=n_chosen,
+            y_nodes=np.array([]),
+            modes=(),
+            root_max_disp=None,
+        )
 
-    uniform_val = _run_uniform_analytical_validation(n_elements=CHOSEN_N_ELEMENTS)
+    uniform_val = _run_uniform_analytical_validation(n_elements=n_chosen)
     convergence = _run_mesh_convergence()
     comparison_rows = _build_comparison_rows(
         rr_rebuilt=rr_rebuilt,
@@ -701,7 +733,8 @@ def run_all() -> dict:
 
     # Full spectrum for Beam FE (consistent & lumped) and MYSTRAN (first 8 modes)
     spectrum_rows = []
-    for k in range(8):
+    spectrum_n = min(8, len(fe_consistent.modes))
+    for k in range(spectrum_n):
         m_c = fe_consistent.modes[k]
         m_l = fe_lumped.modes[k]
         mys_f = float(mystran_res.modes[k].frequency_hz) if mystran_res.status == "ok" and k < len(mystran_res.modes) else None
@@ -734,7 +767,7 @@ def run_all() -> dict:
     validation = {
         "uniform_beam_vs_analytical": uniform_val,
         "mesh_convergence": {
-            "chosen_n_elements": CHOSEN_N_ELEMENTS,
+            "chosen_n_elements": n_chosen,
             "finest_n_elements": CONVERGENCE_MESHES[-1],
             "all_first_4_ascending_monotonic": convergence["all_first_4_ascending_monotonic"],
             "all_monotonic": convergence["all_monotonic"],
@@ -767,7 +800,7 @@ def run_all() -> dict:
 
     summary = {
         "inputs": {
-            "geometry": WING_GEOMETRY,
+            "geometry": wing_runtime.geometry_or_default(),
             "sections": [
                 {
                     "name": s.name,
@@ -779,9 +812,9 @@ def run_all() -> dict:
                     "rho_a": s.rho_a,
                     "page_ref": s.page_ref,
                 }
-                for s in WING_SECTIONS
+                for s in wing_runtime.sections_or_default()
             ],
-            "actuator": ACTUATOR_MASS_POINT,
+            "actuator": wing_runtime.actuator_or_default(),
             "thesis_fe_model": THESIS_FE_MODEL_SUMMARY,
         },
         "rayleigh_ritz": {
@@ -822,7 +855,7 @@ def run_all() -> dict:
             "K_printed_raw_page_ref": PRINTED_MATRICES["page_ref"],
         },
         "beam_fe": {
-            "chosen_n_elements": CHOSEN_N_ELEMENTS,
+            "chosen_n_elements": n_chosen,
             "spectrum_first_8": spectrum_rows,
         },
         "mystran": {

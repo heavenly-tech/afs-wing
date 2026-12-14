@@ -1,0 +1,58 @@
+# Copy to wings/<your-wing>.yaml and replace every REPLACE_ME token.
+# Validation fails until placeholders are removed (see docs/WING-CONFIG.md).
+meta:
+  name: REPLACE_ME
+  description: REPLACE_ME
+  author: REPLACE_ME
+planform:
+  span_m: 1.0
+  root_chord_m: 0.5
+  tip_chord_m: 0.5
+  sweep_deg: 0.0
+  dihedral_deg: 0.0
+  twist_distribution:
+    - {y_m: 0.0, twist_deg: 0.0}
+    - {y_m: 1.0, twist_deg: 0.0}
+airfoil:
+  - {y_m: 0.0, naca_code: REPLACE_ME}
+spars:
+  - x_over_c: 0.3
+    y_start_m: 0.0
+    y_end_m: 1.0
+    material_ref: REPLACE_ME
+    section:
+      type: prescribed_beam_section
+      ei_nm2: 1.0
+      gj_nm2_rad: 1.0
+      flexural_axis_x_m: 0.15
+      rho_a_kg_m2: 0.5
+ribs: []
+skin:
+  thickness_m: 0.001
+  material_ref: REPLACE_ME
+materials:
+  REPLACE_ME:
+    E_pa: 7.0e10
+    rho_kg_m3: 2700.0
+    nu: 0.33
+point_masses: []
+control_surface:
+  hinge_x_over_c: 0.7
+  y_start_m: 0.0
+  y_end_m: 1.0
+  chord_fraction: 0.3
+actuator:
+  mass_kg: 0.1
+  x_m: 0.2
+  y_m: 0.5
+boundary:
+  type: clamped
+flow:
+  rho_kg_m3: 1.225
+  u_min_m_s: 0.0
+  u_max_m_s: 50.0
+  mach_max: 0.2
+analysis:
+  beam_n_elements: 6
+  n_modes: 4
+  run_mystran: false

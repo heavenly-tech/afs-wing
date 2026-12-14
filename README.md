@@ -112,7 +112,23 @@ Repository folders are numbered for build order; names below describe **what eac
 | **Role** | Deflection and rate limits fed back into closed-loop flutter / gust cases |
 | **Report** | [`06-actuator/report.typ`](06-actuator/report.typ) · [PDF](https://afs-wing.heavenly.cl/reports/06-actuator.pdf) |
 
-Wing presets will live under `wings/*.yaml` (PR **1b**). Until then, the Bristol case uses [`common/thesis_data.py`](common/thesis_data.py). PDFs are not committed; CI and `make pdfs` write `build/pdfs/`.
+## Configure your wing
+
+Wing presets live under [`wings/*.yaml`](wings/). Copy [`wings/template.yaml`](wings/template.yaml) (placeholders must be filled — validation rejects `REPLACE_ME`), see [`docs/WING-CONFIG.md`](docs/WING-CONFIG.md).
+
+| Preset | Role |
+| --- | --- |
+| [`wings/thesis.yaml`](wings/thesis.yaml) | **Legacy** Bristol Appendix B lumped beam inputs ($\rho_A$ erroneous per thesis p.17–18); reproduces PR #1 modal results |
+| [`wings/fake_test.yaml`](wings/fake_test.yaml) | Synthetic regression wing (pytest / pipeline smoke) |
+
+```bash
+make all WING=thesis    # build/<name>/ staged pipeline + Typst PDFs + drift checks
+python3 scripts/export_wing_schema.py   # refresh schemas/wing.schema.json after schema edits
+```
+
+`build/<name>/manifest.json` stores per-stage input hashes; aero / flutter / control / actuator stages are present but **not implemented** (`not_implemented` JSON).
+
+Without `WING=`, `make all` still uses committed `02-analytical/results/` from [`common/thesis_data.py`](common/thesis_data.py). PDFs are not committed; CI and `make pdfs` write `build/pdfs/`.
 
 ## Capability status
 

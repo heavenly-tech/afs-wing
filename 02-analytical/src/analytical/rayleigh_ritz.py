@@ -19,6 +19,7 @@ from typing import Sequence
 import numpy as np
 from scipy.linalg import eigh
 
+from common import wing_runtime
 from common.thesis_data import (
     ACTUATOR_MASS_POINT,
     PRINTED_MATRICES,
@@ -26,6 +27,26 @@ from common.thesis_data import (
     WING_SECTIONS,
     WingSection,
 )
+
+
+def _rr_inputs(
+    sections: Sequence[WingSection] | None,
+    span_b: float | None,
+    chord_c: float | None,
+    actuator_mass: float | None,
+    actuator_x: float | None,
+    actuator_y: float | None,
+) -> tuple[Sequence[WingSection], float, float, float, float, float]:
+    geom = wing_runtime.geometry_or_default()
+    act = wing_runtime.actuator_or_default()
+    return (
+        wing_runtime.sections_or_default() if sections is None else sections,
+        float(span_b if span_b is not None else geom["span_b"]),
+        float(chord_c if chord_c is not None else geom["chord_c"]),
+        float(actuator_mass if actuator_mass is not None else act["mass_kg"]),
+        float(actuator_x if actuator_x is not None else act["x_m"]),
+        float(actuator_y if actuator_y is not None else act["y_m"]),
+    )
 
 
 @dataclass(frozen=True)
@@ -82,14 +103,17 @@ def _int_y_pow(power: int, y0: float, y1: float, span_b: float) -> float:
 
 
 def build_rayleigh_ritz_matrices(
-    sections: Sequence[WingSection] = WING_SECTIONS,
-    span_b: float = WING_GEOMETRY["span_b"],
-    chord_c: float = WING_GEOMETRY["chord_c"],
-    actuator_mass: float = ACTUATOR_MASS_POINT["mass_kg"],
-    actuator_x: float = ACTUATOR_MASS_POINT["x_m"],
-    actuator_y: float = ACTUATOR_MASS_POINT["y_m"],
+    sections: Sequence[WingSection] | None = None,
+    span_b: float | None = None,
+    chord_c: float | None = None,
+    actuator_mass: float | None = None,
+    actuator_x: float | None = None,
+    actuator_y: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Build exact 4x4 Rayleigh-Ritz mass M and stiffness K (thesis Eq. 4-7)."""
+    sections, span_b, chord_c, actuator_mass, actuator_x, actuator_y = _rr_inputs(
+        sections, span_b, chord_c, actuator_mass, actuator_x, actuator_y
+    )
     K = np.zeros((4, 4), dtype=float)
     M = np.zeros((4, 4), dtype=float)
 
