@@ -35,17 +35,56 @@ README_START = "<!-- results:frequency-table:start -->"
 README_END = "<!-- results:frequency-table:end -->"
 
 
-def _is_thesis_key(path: str) -> bool:
-    low = path.lower()
-    return (
-        "thesis_reference" in low
-        or "thesis_analytical" in low
-        or "thesis_fe" in low
-        or "printed_p24" in low
-        or "printed_matrix_targets" in low
-        or "modal_table5" in low
-        or ".thesis_" in low
-    )
+def _leaf_field(key_path: str) -> str:
+    """Terminal CSV column name or JSON object key in a dotted/json path."""
+    if "." in key_path:
+        return key_path.rsplit(".", 1)[-1]
+    return key_path
+
+
+def _is_computed_numeric_key(key_path: str) -> bool:
+    """Pipeline-derived numbers (solver Hz, % diffs, diagnostics) — use tolerances."""
+    leaf = _leaf_field(key_path).lower()
+    if leaf.startswith(("pct_diff_", "diff_")):
+        return True
+    if leaf.endswith("_pct"):
+        return True
+    if leaf in {
+        "rr_baseline_hz",
+        "beam_fe_converged_hz",
+        "mystran_hz",
+        "rr_printed_diagnostic_hz",
+        "rr_rebuilt_hz",
+    }:
+        return True
+    if leaf.endswith("_hz") and leaf.startswith(("rr_", "beam_fe", "mystran")):
+        return True
+    low = key_path.lower()
+    if ".modes[" in low and leaf == "frequency_hz":
+        return True
+    return False
+
+
+def _is_thesis_constant_key(key_path: str) -> bool:
+    """Literals copied from common/thesis_data.py — exact match after regeneration."""
+    if _is_computed_numeric_key(key_path):
+        return False
+    leaf = _leaf_field(key_path).lower()
+    low = key_path.lower()
+    if leaf == "thesis_analytical_hz":
+        return True
+    if leaf == "thesis_analytical_comment":
+        return True
+    if leaf in {"thesis_label", "thesis_comment", "thesis_table_order"}:
+        return True
+    if "printed_p24" in leaf:
+        return True
+    if "printed_matrix_targets" in low or "modal_table5" in low:
+        return True
+    if "thesis_reference" in low or "thesis_nastran" in low or "thesis_fe_model" in low:
+        if leaf == "frequency_hz":
+            return True
+    return False
 
 
 def _compare_float(a: float, b: float, *, key_path: str) -> None:
@@ -56,9 +95,9 @@ def _compare_float(a: float, b: float, *, key_path: str) -> None:
     else:
         rtol = COMPUTED_RTOL
         atol = COMPUTED_ATOL
-    if _is_thesis_key(key_path):
+    if _is_thesis_constant_key(key_path):
         if a != b:
-            raise AssertionError(f"thesis reference mismatch at {key_path}: {a} vs {b}")
+            raise AssertionError(f"thesis constant mismatch at {key_path}: {a} vs {b}")
         return
     if a == b:
         return

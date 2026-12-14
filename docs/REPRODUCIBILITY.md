@@ -13,8 +13,8 @@ All **model outputs** shown in README tables, Typst reports, and committed `resu
 
 | Artifact | Policy |
 | --- | --- |
-| `02-analytical/results/comparison.csv` | Computed Hz and % columns: **`rtol=1e-6`** and **`atol=1e-9`** (cross-arch beam FE may differ at ~`3e-8` relative). Columns whose names contain `thesis_`: **exact** (bit-identical after regeneration). |
-| `02-analytical/results/summary.json`, `validation.json`, `convergence.json` | Same numeric rules; thesis-reference subtrees (`thesis_reference`, `thesis_analytical_*`, `modal_table5`, printed-matrix diagnostics) **exact**. |
+| `02-analytical/results/comparison.csv` | Model Hz and **`pct_diff_*` / `diff_*`** columns: **`rtol=1e-6`**, **`atol=1e-9`**. **`thesis_analytical_hz`** (and comment text): **exact** thesis constants only—not derived columns whose names mention thesis. |
+| `02-analytical/results/summary.json`, `validation.json`, `convergence.json` | Same split: solver outputs toleranced; `thesis_analytical_hz`, `thesis_reference`, `modal_table5`, printed-matrix thesis literals **exact**. |
 | `02-analytical/results/comparison.md` | Main table cells compared **numerically** (`rtol`/`atol` as above); static prose and thesis MSC Nastran reference rows **exact**. |
 | `02-analytical/results/thesis_nastran_reference.json` | **Exact** JSON match (thesis FE Table 5 reference only). |
 | `02-analytical/results/figure_data/*.json` | **Exact** JSON match (underlying plot series). PNG files under `figures/` are regenerated but **not** byte-compared in CI; drift is caught via `figure_data`. |
