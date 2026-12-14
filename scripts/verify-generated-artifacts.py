@@ -49,8 +49,13 @@ def _is_thesis_key(path: str) -> bool:
 
 
 def _compare_float(a: float, b: float, *, key_path: str) -> None:
-    rtol = MYSTRAN_RTOL if "mystran" in key_path.lower() else COMPUTED_RTOL
-    atol = COMPUTED_ATOL if "mystran" not in key_path.lower() else 0.0
+    low = key_path.lower()
+    if "mystran" in low or ("figure_data/" in low and "values_hz" in low):
+        rtol = MYSTRAN_RTOL
+        atol = 0.0
+    else:
+        rtol = COMPUTED_RTOL
+        atol = COMPUTED_ATOL
     if _is_thesis_key(key_path):
         if a != b:
             raise AssertionError(f"thesis reference mismatch at {key_path}: {a} vs {b}")
