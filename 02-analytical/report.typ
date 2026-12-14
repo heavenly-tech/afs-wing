@@ -16,6 +16,7 @@
 #let m33_bd = val.rayleigh_ritz_matrices.m33_breakdown
 #let rho_diag = val.rayleigh_ritz_matrices.implied_rho_a_scaling_diagnostic
 #let th_ref = data.thesis_reference.flutter
+#let th_nastran = json("results/thesis_nastran_reference.json")
 
 #show: report.with(
   title: "Rayleigh–Ritz and beam FE modal analysis",
@@ -100,18 +101,16 @@ Thesis Table 5 (p.13, thesis values) prints the four analytical eigenvalues from
     show table: set text(size: 6.6pt)
     set table(inset: (x: 2.3pt, y: 3.5pt))
     table(
-      columns: (1.05fr, 0.95fr, 0.95fr, 0.85fr, 1.75fr, 1.0fr, 0.95fr, 0.95fr, 1.0fr, 1.0fr),
-      align: (left, right, right, right, left, right, right, right, right, right),
+      columns: (1.05fr, 0.95fr, 0.95fr, 0.85fr, 2.1fr, 1.0fr, 1.0fr, 1.0fr),
+      align: (left, right, right, right, left, right, right, right),
       table.header(
         [*Mode*],
-        [*RR rebuilt (baseline, Hz)*],
+        [*RR baseline (Hz)*],
         [*Beam FE converged (Hz)*],
         [*MYSTRAN (Hz)*],
-        [*Thesis analytical (Hz, p.13)*],
-        [*% diff RR rebuilt vs thesis analytical*],
-        [*Thesis FE Nastran (Hz, p.13)*],
-        [*% diff beam FE vs thesis FE*],
-        [*RR printed matrices (diagnostic, Hz)*],
+        [*Thesis analytical ref (Hz, p.13)*],
+        [*% diff RR baseline vs thesis analytical*],
+        [*RR printed (diagnostic, Hz)*],
         [*% diff RR printed vs thesis analytical*],
       ),
       ..cmp_rows.map(r => (
@@ -119,10 +118,8 @@ Thesis Table 5 (p.13, thesis values) prints the four analytical eigenvalues from
         fmt(r.rr_rebuilt_hz, digits: 2),
         fmt(r.beam_fe_hz, digits: 2),
         if r.mystran_hz == none { "not run" } else { fmt(r.mystran_hz, digits: 2) },
-        fmt(r.thesis_analytical_hz, digits: 1) + " (" + r.thesis_analytical_comment + ")",
+        fmt(r.thesis_analytical_hz, digits: 1) + " — thesis caption: \"" + r.thesis_analytical_comment + "\"",
         fmt_pct(r.diff_rr_rebuilt_vs_thesis_ana_pct, digits: 1),
-        fmt(r.thesis_fe_hz, digits: 1),
-        fmt_pct(r.diff_beam_fe_vs_thesis_fe_pct, digits: 1),
         fmt(r.rr_printed_hz, digits: 2),
         fmt_pct(r.diff_rr_printed_vs_thesis_ana_pct, digits: 1),
       )).flatten(),
@@ -346,7 +343,7 @@ Because the 4-mode Rayleigh-Ritz displacement space is a strict subspace of the 
 
 == (e) Why results do not match the thesis Nastran FE model
 
-The thesis Nastran FE frequencies (#fmt(cmp_rows.at(1).thesis_fe_hz, digits: 1) 1st bending, #fmt(cmp_rows.at(0).thesis_fe_hz, digits: 1) 1st torsion FE, #fmt(cmp_rows.at(3).thesis_fe_hz, digits: 1) 2nd bending, #fmt(cmp_rows.at(2).thesis_fe_hz, digits: 1) 2nd torsion FE; Hz; thesis values, Table 5, p.13) come from a #(fe_thesis.total_elements)-element 2-D shell model of skin, spars, and ribs whose spar chordwise positions, rib count and spacing, and component material assignments (aluminium vs polyester) are omitted from the thesis text (p.11–12). That shell model therefore cannot be rebuilt without inventing geometry and materials. Furthermore, the thesis itself reports that its FE torsional modes were poorly captured (p.13) and that the analytical $rho_A$ values were miscalculated (p.17–18), severing consistency between the thesis's own analytical and FE models. The large percentage differences between our converged beam FE model and thesis Table 5 FE values are therefore expected and are reported directly rather than tuned away.
+The thesis MSC Nastran FE frequencies in `results/thesis_nastran_reference.json` (e.g. #fmt(th_nastran.entries.at(0).frequency_hz, digits: 1) Hz labeled “#th_nastran.entries.at(0).thesis_label”, Table 5, p.13) come from a #(fe_thesis.total_elements)-element 2-D shell model of skin, spars, and ribs whose spar chordwise positions, rib count and spacing, and component material assignments (aluminium vs polyester) are omitted from the thesis text (p.11–12). That shell model therefore cannot be rebuilt without inventing geometry and materials. Furthermore, the thesis itself reports that its FE torsional modes were poorly captured (p.13) and that the analytical $rho_A$ values were miscalculated (p.17–18), severing consistency between the thesis's own analytical and FE models. Those shell-model values are listed as reference only and are *not* row-paired to our energy-identified 1-D modes (no % diff vs beam FE).
 
 = Gaps and assumptions
 
