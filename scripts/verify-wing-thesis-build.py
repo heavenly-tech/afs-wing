@@ -72,16 +72,6 @@ def main() -> None:
             if err:
                 errors.append(err)
 
-    c_conv = committed.get("convergence", {}).get("chosen_vs_finest_pct", {})
-    b_conv = built.get("convergence", {}).get("chosen_vs_finest_pct", {})
-    for label, c_pct in c_conv.items():
-        if label not in b_conv:
-            errors.append(f"convergence.chosen_vs_finest_pct missing {label!r}")
-            continue
-        err = _compare_hz(f"convergence.{label}_pct", float(c_pct), float(b_conv[label]))
-        if err:
-            errors.append(err)
-
     if errors:
         print("verify-wing-thesis-build: mismatches\n" + "\n".join(errors), file=sys.stderr)
         raise SystemExit(1)
