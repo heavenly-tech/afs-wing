@@ -195,7 +195,7 @@ bash scripts/ensure-mystran.sh && set -a && . ./.woodpecker-path.env && set +a
 make all
 ```
 
-**Outputs:** `02-analytical/results/comparison.md`, `build/pdfs/*.pdf`, README frequency block. **Drift check:** `make all` runs `scripts/verify-generated-artifacts.py`; numeric tolerances are in [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md). Without `mystran` locally, one pytest skips; CI builds MYSTRAN.
+**Outputs:** `02-analytical/results/comparison.md`, `build/pdfs/*.pdf`, README frequency block. **Drift check:** `make all` runs `scripts/verify-generated-artifacts.py` (`MYSTRAN` Hz: `rtol=1e-4`, `atol=0.05` via `AFS_WING_VERIFY_MYSTRAN_*`; measured regen-vs-HEAD drift `0.000` Hz on linux/arm64 and x86_64 at `510e89b`). Tolerances and measurement step: [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md). Without `mystran` locally, one pytest skips; CI builds MYSTRAN.
 
 ## References and bibliography
 

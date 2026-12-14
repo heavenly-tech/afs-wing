@@ -62,6 +62,10 @@ Thesis-printed `M`, structural `K` (×10⁴ scaling), and aero coefficient block
 
 MYSTRAN executable: built via `scripts/ensure-mystran.sh` (open-source MYSTRAN, not thesis input).
 
+### MYSTRAN artifact drift (verify, not beam FE cross-check)
+
+Woodpecker CI exports `AFS_WING_VERIFY_MYSTRAN_RTOL=1e-4` and `AFS_WING_VERIFY_MYSTRAN_HZ_ATOL=0.05` (defaults in `scripts/verify-generated-artifacts.py` match). `scripts/measure-mystran-verify-drift.py` compares regenerated vs git-HEAD `mystran_hz` leaves after `make all`. At commit **`510e89b`**, measured verify drift was **`0.000` Hz** on **Linux/aarch64** (macmini) and **Linux/x86_64**; **`0.05` Hz** absolute tolerance is margin above that measurement. See [`docs/REPRODUCIBILITY.md`](REPRODUCIBILITY.md).
+
 ## Uniform-beam validation parameters
 
 Inner-section `EI`, `GJ`, `ρ_A`, and `c` substituted uniformly for code verification; frequencies from closed-form Euler–Bernoulli / St–Venant formulas (`02-analytical/src/analytical/analytical.py`). Not the Bristol wing case.
