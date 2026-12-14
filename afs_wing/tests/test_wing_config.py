@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -56,14 +57,49 @@ def test_schema_json_matches_pydantic() -> None:
     assert cfg.analysis.n_modes >= 4
 
 
+def _tracked_worktree_hashes() -> dict[str, str]:
+    """SHA-256 of every tracked file present in the working tree."""
+    proc = subprocess.run(
+        ["git", "ls-files", "-z"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+    )
+    rels = [p.decode() for p in proc.stdout.split(b"\0") if p]
+    hashes: dict[str, str] = {}
+    for rel in rels:
+        path = ROOT / rel
+        if path.is_file():
+            hashes[rel] = sha256(path.read_bytes()).hexdigest()
+    return hashes
+
+
 def test_git_clean_after_fake_wing_build() -> None:
-    run_pipeline(ROOT, FAKE_TEST_YAML, force=True)
-    out = subprocess.run(
+    """fake_test pipeline must not change tracked files (only thesis/legacy may)."""
+    before_hashes = _tracked_worktree_hashes()
+    before_porcelain = subprocess.run(
         ["git", "status", "--porcelain", "--untracked-files=no"],
         cwd=ROOT,
         check=True,
         capture_output=True,
         text=True,
+    ).stdout
+    run_pipeline(ROOT, FAKE_TEST_YAML, force=True)
+    after_hashes = _tracked_worktree_hashes()
+    changed_paths = sorted(
+        rel for rel in set(before_hashes) | set(after_hashes) if before_hashes.get(rel) != after_hashes.get(rel)
     )
-    dirty = [ln for ln in out.stdout.splitlines() if ln.strip()]
-    assert dirty == [], f"tracked tree dirty after pipeline:\n" + "\n".join(dirty)
+    assert changed_paths == [], (
+        "fake_test pipeline changed tracked file content:\n" + "\n".join(changed_paths)
+    )
+    after_porcelain = subprocess.run(
+        ["git", "status", "--porcelain", "--untracked-files=no"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    assert after_porcelain == before_porcelain, (
+        "fake_test pipeline changed tracked git status:\n"
+        f"before:\n{before_porcelain}\nafter:\n{after_porcelain}"
+    )

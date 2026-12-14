@@ -36,4 +36,6 @@ bash "${ROOT}/scripts/install-typst.sh" /usr/local
 make all
 python3 "${ROOT}/scripts/verify-generated-artifacts.py" --self-check
 # make results writes committed trees; restore so the wing-thesis Woodpecker step starts clean.
-git checkout -- README.md 02-analytical/results 02-analytical/figures 01-structure/results 01-structure/figures 2>/dev/null || true
+git checkout -- README.md docs/assets \
+  02-analytical/results 02-analytical/figures \
+  01-structure/results 01-structure/figures 2>/dev/null || true
