@@ -1,0 +1,15 @@
+# Light CI: PRs and branch pushes on macmini (linux/arm64). MYSTRAN built in-repo; no secrets.
+# Heavy amd64 work lives in image-build-amd64.yaml (main/tags + omarchibald only).
+when:
+  - event: pull_request
+  - event: push
+
+labels:
+  host: macmini
+
+steps:
+  - name: test-results-pdfs
+    image: python:3.12-slim
+    commands:
+      - bash scripts/ci-woodpecker-test.sh
+      - ls -la build/pdfs/

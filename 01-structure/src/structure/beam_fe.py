@@ -1,0 +1,480 @@
+"""1-D finite-element beam model for coupled bending-torsion modal analysis.
+
+Implements a cantilever Euler-Bernoulli bending (Hermite cubic, DOFs w, dw/dy)
+plus St-Venant torsion (linear, DOF theta) beam along span y in [0, b], with
+piecewise-constant section properties (EI, GJ, xf, rhoA) and inertial
+bending-torsion coupling matching thesis Eq. 4-7:
+    z(x, y, t) = w(y, t) + (x - x_f) * theta(y, t)
+
+Supports both consistent mass matrices (primary converged reference) and
+lumped nodal mass matrices (for direct cross-verification with MYSTRAN CONM2).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+from typing import Literal, Sequence
+
+import numpy as np
+from scipy.linalg import eigh
+
+from common.thesis_data import (
+    ACTUATOR_MASS_POINT,
+    WING_GEOMETRY,
+    WING_SECTIONS,
+    WingSection,
+)
+
+MassFormulation = Literal["consistent", "lumped"]
+
+
+@dataclass(frozen=True)
+class BeamFEMode:
+    """Single eigenmode of the 1-D beam finite-element model."""
+
+    mode_index: int              # 1-based ascending frequency index
+    frequency_hz: float
+    omega_rad_s: float
+    w: np.ndarray                # bending deflection at flexural axis, shape (n_nodes,)
+    dw_dy: np.ndarray            # bending slope dw/dy, shape (n_nodes,)
+    theta: np.ndarray            # twist angle (rad), shape (n_nodes,)
+    se_bending_fraction: float   # U_b / (U_b + U_t)
+    ke_bending_fraction: float   # T_bb / (T_bb + T_tt) (diagonal KE parts)
+    dominant_type: str           # "bending" or "torsion"
+    character: str               # "bending", "torsion", or "coupled"
+    mode_label: str              # e.g. "1st torsion", "1st bending", ...
+    w_interior_nodes: int        # sign changes of w(y) for y > 0
+    theta_interior_nodes: int    # sign changes of theta(y) for y > 0
+
+
+@dataclass(frozen=True)
+class BeamFEResult:
+    """Complete result from the 1-D beam FE eigensolver."""
+
+    n_elements: int
+    mass_formulation: MassFormulation
+    y_nodes: np.ndarray
+    modes: tuple[BeamFEMode, ...]
+
+    @property
+    def frequencies_hz(self) -> np.ndarray:
+        return np.array([m.frequency_hz for m in self.modes], dtype=float)
+
+    def mode_by_label(self, label: str) -> BeamFEMode:
+        for mode in self.modes:
+            if mode.mode_label == label:
+                return mode
+        raise KeyError(f"Mode label {label!r} not found in {[m.mode_label for m in self.modes]}")
+
+
+def _hermite_shape_functions(xi: float, length: float) -> np.ndarray:
+    """Hermite cubic shape functions for [w1, w1', w2, w2'] at xi in [0, 1]."""
+    return np.array(
+        [
+            1.0 - 3.0 * xi**2 + 2.0 * xi**3,
+            length * (xi - 2.0 * xi**2 + xi**3),
+            3.0 * xi**2 - 2.0 * xi**3,
+            length * (-(xi**2) + xi**3),
+        ],
+        dtype=float,
+    )
+
+
+def _linear_shape_functions(xi: float) -> np.ndarray:
+    """Linear shape functions for [theta1, theta2] at xi in [0, 1]."""
+    return np.array([1.0 - xi, xi], dtype=float)
+
+
+def _section_for_midpoint(y_mid: float, sections: Sequence[WingSection]) -> WingSection:
+    for sec in sections:
+        if sec.y_start - 1e-12 <= y_mid <= sec.y_end + 1e-12:
+            return sec
+    raise ValueError(f"Element midpoint y={y_mid} does not lie in any section")
+
+
+def _element_stiffness(length: float, ei: float, gj: float) -> tuple[np.ndarray, np.ndarray]:
+    """Return 6x6 bending and torsion element stiffness matrices for [w1,w1',th1,w2,w2',th2]."""
+    b_idx = [0, 1, 3, 4]
+    t_idx = [2, 5]
+    L = length
+
+    kb = (ei / L**3) * np.array(
+        [
+            [12.0, 6.0 * L, -12.0, 6.0 * L],
+            [6.0 * L, 4.0 * L**2, -6.0 * L, 2.0 * L**2],
+            [-12.0, -6.0 * L, 12.0, -6.0 * L],
+            [6.0 * L, 2.0 * L**2, -6.0 * L, 4.0 * L**2],
+        ],
+        dtype=float,
+    )
+    kt = (gj / L) * np.array([[1.0, -1.0], [-1.0, 1.0]], dtype=float)
+
+    ke_b = np.zeros((6, 6), dtype=float)
+    ke_t = np.zeros((6, 6), dtype=float)
+    ke_b[np.ix_(b_idx, b_idx)] = kb
+    ke_t[np.ix_(t_idx, t_idx)] = kt
+    return ke_b, ke_t
+
+
+def _element_mass(
+    length: float,
+    m_per_len: float,
+    s_per_len: float,
+    i_theta_per_len: float,
+    mass_formulation: MassFormulation,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return 6x6 bending, torsion, and coupling mass matrices for one element."""
+    b_idx = [0, 1, 3, 4]
+    t_idx = [2, 5]
+    L = length
+
+    me_b = np.zeros((6, 6), dtype=float)
+    me_t = np.zeros((6, 6), dtype=float)
+    me_c = np.zeros((6, 6), dtype=float)
+
+    if mass_formulation == "consistent":
+        mb = (m_per_len * L / 420.0) * np.array(
+            [
+                [156.0, 22.0 * L, 54.0, -13.0 * L],
+                [22.0 * L, 4.0 * L**2, 13.0 * L, -3.0 * L**2],
+                [54.0, 13.0 * L, 156.0, -22.0 * L],
+                [-13.0 * L, -3.0 * L**2, -22.0 * L, 4.0 * L**2],
+            ],
+            dtype=float,
+        )
+        mt = (i_theta_per_len * L / 6.0) * np.array([[2.0, 1.0], [1.0, 2.0]], dtype=float)
+        # Exact integral int_0^L N_b(y) N_t(y)^T dy
+        mbt = (s_per_len * L / 60.0) * np.array(
+            [
+                [21.0, 9.0],
+                [3.0 * L, 2.0 * L],
+                [9.0, 21.0],
+                [-2.0 * L, -3.0 * L],
+            ],
+            dtype=float,
+        )
+        me_b[np.ix_(b_idx, b_idx)] = mb
+        me_t[np.ix_(t_idx, t_idx)] = mt
+        me_c[np.ix_(b_idx, t_idx)] = mbt
+        me_c[np.ix_(t_idx, b_idx)] = mbt.T
+    elif mass_formulation == "lumped":
+        # Half-element translational mass, torsional inertia, and static-moment
+        # coupling lumped at each end node (zero rotary bending inertia on w').
+        for wi, ti in ((0, 2), (3, 5)):
+            me_b[wi, wi] = 0.5 * m_per_len * L
+            me_t[ti, ti] = 0.5 * i_theta_per_len * L
+            me_c[wi, ti] = 0.5 * s_per_len * L
+            me_c[ti, wi] = 0.5 * s_per_len * L
+    else:
+        raise ValueError(f"Unknown mass_formulation: {mass_formulation!r}")
+
+    return me_b, me_t, me_c
+
+
+def assemble_beam_fe(
+    n_elements: int = 96,
+    sections: Sequence[WingSection] = WING_SECTIONS,
+    span_b: float = WING_GEOMETRY["span_b"],
+    chord_c: float = WING_GEOMETRY["chord_c"],
+    actuator_mass: float = ACTUATOR_MASS_POINT["mass_kg"],
+    actuator_x: float = ACTUATOR_MASS_POINT["x_m"],
+    actuator_y: float = ACTUATOR_MASS_POINT["y_m"],
+    mass_formulation: MassFormulation = "consistent",
+) -> dict[str, np.ndarray]:
+    """Assemble global K, K_b, K_t, M, M_b, M_t, M_c for the 3-section wing beam.
+
+    n_elements must be a positive multiple of 3 so that section boundaries at
+    y = 0.5 m and y = 1.0 m are exact mesh nodes.
+    """
+    if n_elements < 3 or n_elements % 3 != 0:
+        raise ValueError("n_elements must be a multiple of 3 (to place nodes at 0.5 and 1.0 m)")
+
+    y_nodes = np.linspace(0.0, span_b, n_elements + 1)
+    for sec in sections:
+        if not np.any(np.isclose(y_nodes, sec.y_start, atol=1e-12)):
+            raise ValueError(f"Section boundary y={sec.y_start} is not a mesh node")
+        if not np.any(np.isclose(y_nodes, sec.y_end, atol=1e-12)):
+            raise ValueError(f"Section boundary y={sec.y_end} is not a mesh node")
+
+    ndof = 3 * (n_elements + 1)
+    K_b = np.zeros((ndof, ndof), dtype=float)
+    K_t = np.zeros((ndof, ndof), dtype=float)
+    M_b = np.zeros((ndof, ndof), dtype=float)
+    M_t = np.zeros((ndof, ndof), dtype=float)
+    M_c = np.zeros((ndof, ndof), dtype=float)
+
+    for e in range(n_elements):
+        y0, y1 = float(y_nodes[e]), float(y_nodes[e + 1])
+        L = y1 - y0
+        sec = _section_for_midpoint(0.5 * (y0 + y1), sections)
+
+        m_len = sec.rho_a * chord_c
+        s_len = sec.rho_a * (0.5 * chord_c**2 - chord_c * sec.xf)
+        i_theta_len = sec.rho_a * (
+            (chord_c**3) / 3.0 - (chord_c**2) * sec.xf + chord_c * (sec.xf**2)
+        )
+
+        ke_b, ke_t = _element_stiffness(L, sec.ei, sec.gj)
+        me_b, me_t, me_c = _element_mass(L, m_len, s_len, i_theta_len, mass_formulation)
+
+        idx = [3 * e, 3 * e + 1, 3 * e + 2, 3 * (e + 1), 3 * (e + 1) + 1, 3 * (e + 1) + 2]
+        K_b[np.ix_(idx, idx)] += ke_b
+        K_t[np.ix_(idx, idx)] += ke_t
+        M_b[np.ix_(idx, idx)] += me_b
+        M_t[np.ix_(idx, idx)] += me_t
+        M_c[np.ix_(idx, idx)] += me_c
+
+    if actuator_mass > 0.0:
+        sec_a = _section_for_midpoint(actuator_y, sections)
+        d_a = actuator_x - sec_a.xf
+        # Locate element containing actuator_y (or exact node)
+        node_idx = int(np.argmin(np.abs(y_nodes - actuator_y)))
+        if abs(y_nodes[node_idx] - actuator_y) < 1e-12:
+            wi, ti = 3 * node_idx, 3 * node_idx + 2
+            M_b[wi, wi] += actuator_mass
+            M_t[ti, ti] += actuator_mass * (d_a**2)
+            M_c[wi, ti] += actuator_mass * d_a
+            M_c[ti, wi] += actuator_mass * d_a
+        else:
+            e = int(np.searchsorted(y_nodes, actuator_y, side="right") - 1)
+            e = max(0, min(e, n_elements - 1))
+            y0, y1 = float(y_nodes[e]), float(y_nodes[e + 1])
+            L = y1 - y0
+            xi = (actuator_y - y0) / L
+            idx = [3 * e, 3 * e + 1, 3 * e + 2, 3 * (e + 1), 3 * (e + 1) + 1, 3 * (e + 1) + 2]
+            if mass_formulation == "consistent":
+                nb = _hermite_shape_functions(xi, L)
+                nt = _linear_shape_functions(xi)
+                b_dofs = [idx[0], idx[1], idx[3], idx[4]]
+                t_dofs = [idx[2], idx[5]]
+                M_b[np.ix_(b_dofs, b_dofs)] += actuator_mass * np.outer(nb, nb)
+                M_t[np.ix_(t_dofs, t_dofs)] += actuator_mass * (d_a**2) * np.outer(nt, nt)
+                c_block = actuator_mass * d_a * np.outer(nb, nt)
+                M_c[np.ix_(b_dofs, t_dofs)] += c_block
+                M_c[np.ix_(t_dofs, b_dofs)] += c_block.T
+            else:
+                # Split linearly across end nodes for lumped mass
+                for n_local, weight in ((e, 1.0 - xi), (e + 1, xi)):
+                    wi, ti = 3 * n_local, 3 * n_local + 2
+                    M_b[wi, wi] += weight * actuator_mass
+                    M_t[ti, ti] += weight * actuator_mass * (d_a**2)
+                    M_c[wi, ti] += weight * actuator_mass * d_a
+                    M_c[ti, wi] += weight * actuator_mass * d_a
+
+    K = 0.5 * ((K_b + K_t) + (K_b + K_t).T)
+    M = 0.5 * ((M_b + M_t + M_c) + (M_b + M_t + M_c).T)
+    return {
+        "y_nodes": y_nodes,
+        "K": K,
+        "K_b": K_b,
+        "K_t": K_t,
+        "M": M,
+        "M_b": M_b,
+        "M_t": M_t,
+        "M_c": M_c,
+    }
+
+
+def _count_interior_sign_changes(arr: np.ndarray, tol: float = 1e-6) -> int:
+    """Count sign crossings of a 1-D mode shape away from the clamped root."""
+    tail = arr[1:]
+    scale = float(np.max(np.abs(tail)))
+    if scale == 0.0:
+        return 0
+    significant = tail[np.abs(tail) > tol * scale]
+    if len(significant) < 2:
+        return 0
+    signs = np.sign(significant)
+    return int(np.sum(signs[:-1] * signs[1:] < 0.0))
+
+
+def _solve_clamped_system(
+    assembled: dict[str, np.ndarray],
+    mass_formulation: MassFormulation,
+    n_modes: int,
+) -> BeamFEResult:
+    """Apply cantilever BCs at y = 0, solve eigenproblem, and classify modes."""
+    y_nodes = assembled["y_nodes"]
+    n_elements = len(y_nodes) - 1
+    ndof = 3 * len(y_nodes)
+
+    K = assembled["K"]
+    K_b = assembled["K_b"]
+    K_t = assembled["K_t"]
+    M = assembled["M"]
+    M_b = assembled["M_b"]
+    M_t = assembled["M_t"]
+
+    # Clamp node 0 (DOFs 0, 1, 2: w=0, w'=0, theta=0)
+    free = np.arange(3, ndof)
+    K_f = K[np.ix_(free, free)]
+    M_f = M[np.ix_(free, free)]
+
+    if mass_formulation == "lumped":
+        # Guyan static condensation of massless bending-slope DOFs (w')
+        keep = np.array([i for i in range(len(free)) if (free[i] % 3) != 1], dtype=int)
+        drop = np.array([i for i in range(len(free)) if (free[i] % 3) == 1], dtype=int)
+        K_kk = K_f[np.ix_(keep, keep)]
+        K_kd = K_f[np.ix_(keep, drop)]
+        K_dd = K_f[np.ix_(drop, drop)]
+        # Static relation: u_drop = -K_dd^{-1} K_kd^T u_keep
+        T_dk = -np.linalg.solve(K_dd, K_kd.T)
+        K_red = 0.5 * ((K_kk + K_kd @ T_dk) + (K_kk + K_kd @ T_dk).T)
+        M_red = 0.5 * (M_f[np.ix_(keep, keep)] + M_f[np.ix_(keep, keep)].T)
+        evals, vecs_keep = eigh(K_red, M_red)
+        n_avail = min(n_modes, len(evals))
+        full_vecs = np.zeros((ndof, n_avail), dtype=float)
+        for k in range(n_avail):
+            vk = vecs_keep[:, k]
+            vd = T_dk @ vk
+            v_free = np.zeros(len(free), dtype=float)
+            v_free[keep] = vk
+            v_free[drop] = vd
+            full_vecs[free, k] = v_free
+    else:
+        evals, vecs_free = eigh(K_f, M_f)
+        n_avail = min(n_modes, len(evals))
+        full_vecs = np.zeros((ndof, n_avail), dtype=float)
+        full_vecs[free, :] = vecs_free[:, :n_avail]
+
+    ordinals = {
+        1: "1st",
+        2: "2nd",
+        3: "3rd",
+        4: "4th",
+        5: "5th",
+        6: "6th",
+        7: "7th",
+        8: "8th",
+        9: "9th",
+        10: "10th",
+    }
+    counts = {"bending": 0, "torsion": 0}
+    modes: list[BeamFEMode] = []
+
+    for k in range(n_avail):
+        lam = float(evals[k])
+        if lam < 0.0:
+            raise ValueError(f"Negative eigenvalue in beam FE: {lam}")
+        omega = math.sqrt(lam)
+        freq_hz = omega / (2.0 * math.pi)
+        v = full_vecs[:, k].copy()
+
+        # Deterministic sign convention using tip deflection or twist
+        w = v[0::3]
+        dw_dy = v[1::3]
+        theta = v[2::3]
+
+        u_b = float(v @ K_b @ v)
+        u_t = float(v @ K_t @ v)
+        se_frac = u_b / (u_b + u_t)
+
+        t_bb = float(v @ M_b @ v)
+        t_tt = float(v @ M_t @ v)
+        ke_frac = t_bb / (t_bb + t_tt)
+
+        # Normalize sign: positive tip value of dominant field
+        dom_field = w if se_frac >= 0.5 else theta
+        if dom_field[-1] < 0.0 or (dom_field[-1] == 0.0 and dom_field[np.argmax(np.abs(dom_field))] < 0.0):
+            v = -v
+            w, dw_dy, theta = v[0::3], v[1::3], v[2::3]
+
+        dominant = "bending" if ke_frac >= 0.5 else "torsion"
+        if ke_frac >= 0.70:
+            character = "bending"
+        elif ke_frac <= 0.30:
+            character = "torsion"
+        else:
+            character = "coupled"
+
+        counts[dominant] += 1
+        ord_str = ordinals.get(counts[dominant], f"{counts[dominant]}th")
+        label = f"{ord_str} {dominant}"
+
+        modes.append(
+            BeamFEMode(
+                mode_index=k + 1,
+                frequency_hz=freq_hz,
+                omega_rad_s=omega,
+                w=w.copy(),
+                dw_dy=dw_dy.copy(),
+                theta=theta.copy(),
+                se_bending_fraction=se_frac,
+                ke_bending_fraction=ke_frac,
+                dominant_type=dominant,
+                character=character,
+                mode_label=label,
+                w_interior_nodes=_count_interior_sign_changes(w),
+                theta_interior_nodes=_count_interior_sign_changes(theta),
+            )
+        )
+
+    return BeamFEResult(
+        n_elements=n_elements,
+        mass_formulation=mass_formulation,
+        y_nodes=y_nodes,
+        modes=tuple(modes),
+    )
+
+
+def solve_beam_fe(
+    n_elements: int = 96,
+    mass_formulation: MassFormulation = "consistent",
+    n_modes: int = 10,
+    sections: Sequence[WingSection] = WING_SECTIONS,
+    span_b: float = WING_GEOMETRY["span_b"],
+    chord_c: float = WING_GEOMETRY["chord_c"],
+    actuator_mass: float = ACTUATOR_MASS_POINT["mass_kg"],
+    actuator_x: float = ACTUATOR_MASS_POINT["x_m"],
+    actuator_y: float = ACTUATOR_MASS_POINT["y_m"],
+) -> BeamFEResult:
+    """Solve the 3-section wing cantilever beam FE modal problem."""
+    assembled = assemble_beam_fe(
+        n_elements=n_elements,
+        sections=sections,
+        span_b=span_b,
+        chord_c=chord_c,
+        actuator_mass=actuator_mass,
+        actuator_x=actuator_x,
+        actuator_y=actuator_y,
+        mass_formulation=mass_formulation,
+    )
+    return _solve_clamped_system(assembled, mass_formulation=mass_formulation, n_modes=n_modes)
+
+
+def solve_uniform_beam_fe(
+    length: float,
+    ei: float,
+    gj: float,
+    mass_per_length: float,
+    i_theta_per_length: float,
+    n_elements: int = 96,
+    mass_formulation: MassFormulation = "consistent",
+    n_modes: int = 30,
+) -> BeamFEResult:
+    """Solve an uncoupled (S = 0) uniform cantilever beam using the same FE core.
+
+    Constructs a virtual uniform section with xf = c/2 so static moment S = 0,
+    and chooses c and rhoA so that rhoA*c = mass_per_length and
+    rhoA*c^3/12 = i_theta_per_length.
+    """
+    chord_c = math.sqrt(12.0 * i_theta_per_length / mass_per_length)
+    rho_a = mass_per_length / chord_c
+    xf = 0.5 * chord_c  # S = rho_a * c * (c/2 - xf) = 0
+
+    L3 = length / 3.0
+    uniform_sections = (
+        WingSection("inner", 0.0, L3, ei, gj, xf, rho_a),
+        WingSection("middle", L3, 2.0 * L3, ei, gj, xf, rho_a),
+        WingSection("outer", 2.0 * L3, length, ei, gj, xf, rho_a),
+    )
+    assembled = assemble_beam_fe(
+        n_elements=n_elements,
+        sections=uniform_sections,
+        span_b=length,
+        chord_c=chord_c,
+        actuator_mass=0.0,
+        mass_formulation=mass_formulation,
+    )
+    return _solve_clamped_system(assembled, mass_formulation=mass_formulation, n_modes=n_modes)

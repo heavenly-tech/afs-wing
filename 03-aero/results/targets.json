@@ -1,0 +1,84 @@
+{
+  "stage": "03-aero",
+  "status": "not_reproduced",
+  "targets": {
+    "model_type": "Quasi-steady strip theory with elliptical lift-curve slope",
+    "a_max_rad_inv": 6.283185307179586,
+    "a_max_expr": "2 * pi",
+    "a1_formula": "a1(y) = a_max * sqrt(1 - (y / b)^2)",
+    "b1_formula": "b1(y) = e * a1(y), with e = xf / c - 0.25",
+    "a2_formula": "a2(y) = (a1(y) / pi) * (arccos(1 - 2*g) + 2*sqrt(g*(1 - g)))",
+    "b2_formula": "b2(y) = -(a1(y) / pi) * (1 - g) * sqrt(g*(1 - g))",
+    "rho_kg_m3": 1.225,
+    "m_thetadot": -1.2,
+    "g_chord_fraction": 0.3,
+    "u_min_ms": 0.0,
+    "u_step_ms": 0.5,
+    "u_max_ms": 100.0,
+    "page_ref": "thesis p.8 (Eq.9-10), p.23"
+  },
+  "geometry": {
+    "span_b_m": 1.5,
+    "chord_c_m": 0.5,
+    "x_ac_m": 0.125,
+    "ysr_m": 0.5,
+    "yst_m": 1.0,
+    "xs_m": 0.35,
+    "g_chord_fraction": 0.3,
+    "page_ref": "thesis p.10-11, p.23"
+  },
+  "computed_constants": {
+    "a_max_rad_inv": 6.283185307179586,
+    "a2_over_a1_at_g": 0.6607459491435452,
+    "b2_over_a1_at_g": -0.10210754035229991,
+    "section_eccentricities": [
+      {
+        "section": "inner",
+        "y_start_m": 0.0,
+        "y_end_m": 0.5,
+        "xf_m": 0.149,
+        "e_ratio": 0.04799999999999999,
+        "page_ref": "thesis p.23 (App. B)"
+      },
+      {
+        "section": "middle",
+        "y_start_m": 0.5,
+        "y_end_m": 1.0,
+        "xf_m": 0.184,
+        "e_ratio": 0.118,
+        "page_ref": "thesis p.23 (App. B)"
+      },
+      {
+        "section": "outer",
+        "y_start_m": 1.0,
+        "y_end_m": 1.5,
+        "xf_m": 0.171,
+        "e_ratio": 0.09200000000000003,
+        "page_ref": "thesis p.23 (App. B)"
+      }
+    ]
+  },
+  "printed_matrix_targets_p24": {
+    "K_aero_coeff_top_right": [
+      0.0982,
+      0.0673
+    ],
+    "C_aero_coeff_top_left": [
+      0.0673,
+      0.0491
+    ],
+    "g_ctrl_U1": [
+      -0.0581,
+      -0.0304,
+      -0.0089,
+      -0.0045
+    ],
+    "h_gust_U1": [
+      -0.1924,
+      -0.1203,
+      -0.0172,
+      -0.0096
+    ],
+    "page_ref": "thesis p.24"
+  }
+}

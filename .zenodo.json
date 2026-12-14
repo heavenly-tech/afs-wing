@@ -1,0 +1,27 @@
+{
+  "title": "afs-wing: open parametric aeroservoelastic framework for cantilever-wing flutter suppression",
+  "description": "afs-wing is a scriptable, reproducible aeroservoelastic pipeline: load a wing configuration, compute structural modes (Rayleigh–Ritz, beam FE, MYSTRAN), assemble unsteady aerodynamics and flutter boundaries, and compare feedback designs under actuator limits—with Typst reports and pytest-tight tolerances. Validation cases include published benchmarks (e.g. Goland wing, planned) and literature reference problems such as the Bristol AFS cantilever wing (thesis case, rough comparison numbers only).",
+  "license": "MIT",
+  "upload_type": "software",
+  "access_right": "open",
+  "creators": [
+    {
+      "name": "Andalaft, Pablo"
+    }
+  ],
+  "version": "0.1.0",
+  "keywords": [
+    "aeroelasticity",
+    "aeroservoelasticity",
+    "flutter suppression",
+    "parametric wing",
+    "Rayleigh-Ritz",
+    "finite element",
+    "MYSTRAN",
+    "structural dynamics",
+    "flight control"
+  ],
+  "related_identifiers": [],
+  "communities": [],
+  "notes": "Reserved for Zenodo deposit; DOI to be minted on first release. See CITATION.cff and common/refs.bib."
+}

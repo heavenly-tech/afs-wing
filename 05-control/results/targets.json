@@ -1,0 +1,36 @@
+{
+  "stage": "05-control",
+  "status": "not_reproduced",
+  "targets": {
+    "state_dim_n": 8,
+    "input_dim_m": 2,
+    "inputs": [
+      "delta (control surface deflection)",
+      "wg (vertical gust velocity)"
+    ],
+    "lqr_q": "I (8x8 identity)",
+    "lqr_r": "scalar (1x1) scaled by factor; gain recomputed at each airspeed U",
+    "ssm_gust_type": "1-cos vertical gust",
+    "ssm_gust_duration_s": 1.0,
+    "ssm_gust_amplitude_ms": 5.0,
+    "ssm_speed_percent_flutter": 125.0,
+    "ssm_r_scale_min_rate": 1000.0,
+    "ssm_min_control_rate_deg_s": 18.2,
+    "ssm_ref": "thesis p.1, p.16 (Fig. 10)",
+    "asm_vg_duration_s": 0.25,
+    "asm_vg_amplitude_ms": 1.0,
+    "asm_lg_duration_s": 0.5,
+    "asm_lg_amplitude_ms": 10.0,
+    "asm_speed_below_flutter_ms": 2.8,
+    "asm_ref": "thesis p.1, p.16-17 (Fig. 11-12)",
+    "asm_caveat": "Open-loop ASM simulation showed numerical instability (thesis p.17)",
+    "observability_note": "Controllability shown by simulation only; observability not assessed (thesis p.16); LQG recommended for future work (thesis p.1, p.19-20).",
+    "page_ref": "thesis p.1, p.9-10, p.16-17, p.19-20"
+  },
+  "derived_from_thesis_flutter_target": {
+    "thesis_open_loop_flutter_ms": 67.8,
+    "ssm_test_airspeed_ms": 84.75,
+    "asm_test_airspeed_ms": 65.0,
+    "note": "Derived from the thesis open-loop flutter comparison value (67.8 m/s, thesis p.1, p.10) for reference only; Stage 04 baseline simulations will use the Stage 03 M_rebuilt flutter speed."
+  }
+}

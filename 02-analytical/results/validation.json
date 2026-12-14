@@ -1,0 +1,273 @@
+{
+  "uniform_beam_vs_analytical": {
+    "n_elements": 96,
+    "parameters": {
+      "length_m": 1.5,
+      "ei_nm2": 4245.0,
+      "gj_nm2_rad": 79.5,
+      "mass_per_length_kg_m": 0.128,
+      "i_theta_per_length_kg_m": 0.0026666666666666666
+    },
+    "bending": [
+      {
+        "mode": "1",
+        "analytical_hz": 45.29207610044563,
+        "beam_fe_hz": 45.29207742811267,
+        "rel_error_pct": 2.931345076846151e-06
+      },
+      {
+        "mode": "2",
+        "analytical_hz": 283.840595836557,
+        "beam_fe_hz": 283.8405968614998,
+        "rel_error_pct": 3.610980415987204e-07
+      },
+      {
+        "mode": "3",
+        "analytical_hz": 794.7618872531233,
+        "beam_fe_hz": 794.761912254581,
+        "rel_error_pct": 3.1457796535276573e-06
+      }
+    ],
+    "torsion": [
+      {
+        "mode": "1",
+        "analytical_hz": 28.777161083053343,
+        "beam_fe_hz": 28.77748224311906,
+        "rel_error_pct": 0.001116024144250371
+      },
+      {
+        "mode": "2",
+        "analytical_hz": 86.33148324916003,
+        "beam_fe_hz": 86.34015103312123,
+        "rel_error_pct": 0.010040119357366838
+      },
+      {
+        "mode": "3",
+        "analytical_hz": 143.88580541526673,
+        "beam_fe_hz": 143.9259354238809,
+        "rel_error_pct": 0.027890178950141488
+      }
+    ],
+    "max_abs_error_pct_bending": 3.1457796535276573e-06,
+    "max_abs_error_pct_torsion": 0.027890178950141488,
+    "max_abs_error_pct_all": 0.027890178950141488
+  },
+  "mesh_convergence": {
+    "chosen_n_elements": 96,
+    "finest_n_elements": 192,
+    "all_first_4_ascending_monotonic": true,
+    "all_monotonic": false,
+    "all_monotonic_from_n6": true,
+    "chosen_vs_finest_pct": {
+      "1st torsion": 0.0002323683965756787,
+      "1st bending": 0.0006798829131338673,
+      "2nd torsion": 0.004308927641386068,
+      "2nd bending": 0.0439749908766953
+    },
+    "max_chosen_vs_finest_pct": 0.0439749908766953
+  },
+  "rayleigh_ritz_matrices": {
+    "K_rebuilt_vs_printed": {
+      "max_abs_diff": 0.47489711934157697,
+      "max_rel_diff_nonzero": 0.004998917045700811,
+      "max_rel_diff_rounded": 0.0,
+      "exact_match_after_rounding": true,
+      "rel_diff_matrix": [
+        [
+          1.8398925502765282e-05,
+          2.729332132409819e-05,
+          0.0,
+          0.0
+        ],
+        [
+          2.729332132409819e-05,
+          4.054410184718946e-06,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.00431177446102823,
+          0.004656084656084707
+        ],
+        [
+          0.0,
+          0.0,
+          0.004656084656084707,
+          0.004998917045700811
+        ]
+      ]
+    },
+    "M_rebuilt_vs_printed": {
+      "max_abs_diff": 0.004075925925925927,
+      "max_rel_diff_nonzero": 0.18965167245370335,
+      "max_rel_diff_rounded": 0.18749999999999994,
+      "exact_match_after_rounding": false,
+      "rel_diff_matrix": [
+        [
+          0.05932934389994072,
+          0.04865905791831719,
+          0.031689127246057956,
+          0.022210811821923044
+        ],
+        [
+          0.04865905791831719,
+          0.03692346747902301,
+          0.022210811821923044,
+          0.05987154827935839
+        ],
+        [
+          0.031689127246057956,
+          0.022210811821923044,
+          0.18965167245370335,
+          0.13508586787183985
+        ],
+        [
+          0.022210811821923044,
+          0.05987154827935839,
+          0.13508586787183985,
+          0.08114880740740706
+        ]
+      ]
+    },
+    "M_rebuilt_spd": true,
+    "M_printed_spd": true,
+    "M11_rebuilt": 0.07277592592592592,
+    "M11_printed": 0.0687,
+    "M33_rebuilt": 0.003806885351851851,
+    "M33_printed": 0.0032,
+    "m11_breakdown": {
+      "formula": "M11 = c * sum_sections(rhoA_s * integral((y/b)^4 dy)) + mA * (yA/b)^4",
+      "chord_c_m": 0.5,
+      "span_b_m": 1.5,
+      "sections": [
+        {
+          "name": "inner",
+          "y_start_m": 0.0,
+          "y_end_m": 0.5,
+          "rho_a_kg_m2": 0.256,
+          "integral_y_over_b_pow4_m": 0.0012345679012345674,
+          "contribution": 0.00015802469135802464,
+          "share_of_total_pct": 0.21713868885552634
+        },
+        {
+          "name": "middle",
+          "y_start_m": 0.5,
+          "y_end_m": 1.0,
+          "rho_a_kg_m2": 0.716,
+          "integral_y_over_b_pow4_m": 0.038271604938271586,
+          "contribution": 0.013701234567901227,
+          "share_of_total_pct": 18.826602882176807
+        },
+        {
+          "name": "outer",
+          "y_start_m": 1.0,
+          "y_end_m": 1.5,
+          "rho_a_kg_m2": 0.27,
+          "integral_y_over_b_pow4_m": 0.26049382716049385,
+          "contribution": 0.03516666666666667,
+          "share_of_total_pct": 48.32184025038806
+        }
+      ],
+      "distributed_subtotal": 0.049025925925925924,
+      "distributed_share_of_total_pct": 67.36558182142039,
+      "actuator": {
+        "mass_kg": 0.38,
+        "y_m": 0.75,
+        "y_over_b": 0.5,
+        "y_over_b_pow4": 0.0625,
+        "contribution": 0.02375,
+        "share_of_total_pct": 32.63441817857961
+      },
+      "total_rebuilt": 0.07277592592592592,
+      "printed_p24": 0.0687,
+      "diff_rebuilt_minus_printed": 0.004075925925925927,
+      "rel_diff_rebuilt_vs_printed_pct": 5.932934389994072,
+      "implied_distributed_mass_factor": {
+        "label": "implied by the printed matrix, diagnostic only, not used",
+        "factor": 0.9168618266978923,
+        "pct_change_vs_app_b": -8.313817330210771
+      }
+    },
+    "m33_breakdown": {
+      "formula": "M33 = sum_sections(rhoA_s * integral_0^c (x - xf_s)^2 dx * integral((y/b)^2 dy)) + mA * (yA/b)^2 * (xA - xf_mid)^2",
+      "chord_c_m": 0.5,
+      "span_b_m": 1.5,
+      "sections": [
+        {
+          "name": "inner",
+          "y_start_m": 0.0,
+          "y_end_m": 0.5,
+          "xf_m": 0.149,
+          "rho_a_kg_m2": 0.256,
+          "chord_i2_m3": 0.015517166666666665,
+          "integral_y_over_b_pow2_m": 0.018518518518518514,
+          "contribution": 7.356286419753084e-05,
+          "share_of_total_pct": 1.9323635307731646
+        },
+        {
+          "name": "middle",
+          "y_start_m": 0.5,
+          "y_end_m": 1.0,
+          "xf_m": 0.184,
+          "rho_a_kg_m2": 0.716,
+          "chord_i2_m3": 0.012594666666666664,
+          "integral_y_over_b_pow2_m": 0.1296296296296296,
+          "contribution": 0.001168971654320987,
+          "share_of_total_pct": 30.706773287836032
+        },
+        {
+          "name": "outer",
+          "y_start_m": 1.0,
+          "y_end_m": 1.5,
+          "xf_m": 0.171,
+          "rho_a_kg_m2": 0.27,
+          "chord_i2_m3": 0.013537166666666663,
+          "integral_y_over_b_pow2_m": 0.35185185185185186,
+          "contribution": 0.0012860308333333332,
+          "share_of_total_pct": 33.781706420650316
+        }
+      ],
+      "distributed_subtotal": 0.002528565351851851,
+      "distributed_share_of_total_pct": 66.42084323925951,
+      "actuator": {
+        "mass_kg": 0.38,
+        "x_m": 0.3,
+        "y_m": 0.75,
+        "xf_section_m": 0.184,
+        "x_minus_xf_m": 0.11599999999999999,
+        "y_over_b": 0.5,
+        "contribution": 0.0012783199999999997,
+        "share_of_total_pct": 33.57915676074048
+      },
+      "total_rebuilt": 0.003806885351851851,
+      "printed_p24": 0.0032,
+      "diff_rebuilt_minus_printed": 0.0006068853518518508,
+      "rel_diff_rebuilt_vs_printed_pct": 18.965167245370335,
+      "implied_distributed_mass_factor": {
+        "label": "implied by the printed matrix, diagnostic only, not used",
+        "factor": 0.7599882670988177,
+        "pct_change_vs_app_b": -24.001173290118228
+      }
+    },
+    "implied_rho_a_scaling_diagnostic": {
+      "label": "implied by the printed matrix, diagnostic only, not used",
+      "m11_implied_factor": 0.9168618266978923,
+      "m11_implied_pct_change": -8.313817330210771,
+      "m33_implied_factor": 0.7599882670988177,
+      "m33_implied_pct_change": -24.001173290118228,
+      "abs_factor_difference": 0.15687355959907456,
+      "consistent_with_uniform_rho_a_scaling": false,
+      "note": "The implied uniform distributed-mass scaling factors required to reproduce the thesis-printed M11 (0.9169) and M33 (0.7600) disagree substantially (|delta| = 0.1569). Therefore the thesis mass discrepancy was not a simple uniform scaling of rhoA across sections (diagnostic only, not used)."
+    }
+  },
+  "cross_method": {
+    "mystran_status": "ok",
+    "mystran_reason": "",
+    "mystran_root_max_disp": 0.0,
+    "mystran_max_diff_vs_fe_lumped_pct": 3.1157248278743654e-05,
+    "mystran_max_diff_vs_fe_consistent_paired_pct": 0.118141689101824,
+    "rr_upper_bound_all_paired": true
+  }
+}

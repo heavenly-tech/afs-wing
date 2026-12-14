@@ -1,0 +1,38 @@
+{
+  "stage": "04-flutter",
+  "status": "not_reproduced",
+  "thesis_reference_only": true,
+  "thesis_reference": {
+    "open_loop_flutter_speed_ms": 67.8,
+    "open_loop_flutter_speed_ref": "thesis p.1, p.10",
+    "open_loop_flutter_freq_hz": 30.3,
+    "open_loop_flutter_period_s": 0.033,
+    "open_loop_flutter_freq_ref": "thesis p.17",
+    "closed_loop_flutter_free_min_ms": 0.0,
+    "closed_loop_flutter_free_max_ms": 100.0,
+    "closed_loop_ref": "thesis p.1, p.14-15 (Fig. 8-9)",
+    "flow_regime": "Incompressible (M < 0.3)",
+    "eigenvalue_solver_thesis": "MATLAB polyeig (Eq.2)"
+  },
+  "targets": {
+    "open_loop_flutter_speed_ms": 67.8,
+    "open_loop_flutter_speed_ref": "thesis p.1, p.10",
+    "open_loop_flutter_freq_hz": 30.3,
+    "open_loop_flutter_period_s": 0.033,
+    "open_loop_flutter_freq_ref": "thesis p.17",
+    "closed_loop_flutter_free_min_ms": 0.0,
+    "closed_loop_flutter_free_max_ms": 100.0,
+    "closed_loop_ref": "thesis p.1, p.14-15 (Fig. 8-9)",
+    "flow_regime": "Incompressible (M < 0.3)",
+    "eigenvalue_solver_thesis": "MATLAB polyeig (Eq.2)"
+  },
+  "sweep": {
+    "u_min_ms": 0.0,
+    "u_step_ms": 0.5,
+    "u_max_ms": 100.0,
+    "page_ref": "thesis p.8 (Eq.9-10), p.23"
+  },
+  "derived_checks": {
+    "period_from_thesis_freq_s": 0.033003300330033
+  }
+}
