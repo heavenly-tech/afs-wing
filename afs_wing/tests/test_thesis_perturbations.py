@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-from copy import deepcopy
 from pathlib import Path
-
-import pytest
 
 from afs_wing.loaders import load_wing_config
 from afs_wing.pipeline.stages.section_properties import run_section_properties
-from afs_wing.schema.wing import PointMass, WingConfig
+from afs_wing.schema.wing import WingConfig
 from common import wing_runtime
 from common.mode_labeling import select_paired_mode_labels
 from pipeline.modal_pipeline import _paired_mode_specs
