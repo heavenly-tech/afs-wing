@@ -32,3 +32,5 @@ bash "${ROOT}/scripts/install-typst.sh" /usr/local
 
 make all
 python3 "${ROOT}/scripts/verify-generated-artifacts.py" --self-check
+make all WING=thesis
+python3 "${ROOT}/scripts/verify-wing-thesis-build.py"

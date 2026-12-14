@@ -7,11 +7,11 @@ WING ?=
 STAGES := 00-cad 01-structure 02-analytical 03-aero 04-flutter 05-control 06-actuator
 PDFS := $(addprefix $(PDF_DIR)/,$(addsuffix .pdf,$(STAGES)))
 
-.PHONY: all test results pdfs pdf verify-artifacts clean schema-check wing-doc wing-pipeline wing-sync-stage-results
+.PHONY: all test results pdfs pdf verify-artifacts clean schema-check wing-doc wing-pipeline wing-pdfs-staged
 
 ifneq ($(strip $(WING)),)
 WING_YAML := wings/$(WING).yaml
-all: schema-check test wing-pipeline wing-sync-stage-results pdfs verify-artifacts verify-wing-thesis
+all: schema-check test wing-pipeline wing-pdfs-staged verify-wing-thesis
 else
 all: test results pdfs verify-artifacts
 endif
@@ -41,10 +41,11 @@ wing-pipeline:
 	@test -f "$(WING_YAML)" || (echo "missing $(WING_YAML)"; exit 1)
 	$(PYTHON) -m afs_wing $(WING_YAML)
 
-wing-sync-stage-results:
-	@test -d "build/$(WING)/structure_modal/results" || (echo "missing build/$(WING)/structure_modal/results"; exit 1)
-	$(PYTHON) -c "import shutil; from pathlib import Path; src=Path('build/$(WING)/structure_modal/results'); dst=Path('02-analytical/results'); shutil.rmtree(dst, ignore_errors=True); shutil.copytree(src, dst)"
-	$(PYTHON) -c "import shutil; from pathlib import Path; src=Path('build/$(WING)/structure_modal/figures'); dst=Path('02-analytical/figures'); shutil.rmtree(dst, ignore_errors=True) if src.is_dir() else None; shutil.copytree(src, dst) if src.is_dir() else None"
+wing-pdfs-staged:
+	@test -f build/$(WING)/structure_modal/results/summary.json || (echo "run wing-pipeline first"; exit 1)
+	mkdir -p build/$(WING)/pdfs
+	$(TYPST) compile --root build/$(WING)/structure_modal --input build_date=$(BUILD_DATE) \
+		-o build/$(WING)/pdfs/02-analytical.pdf 02-analytical/report.typ
 
 $(PDF_DIR):
 	mkdir -p $(PDF_DIR)

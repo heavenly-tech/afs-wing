@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Annotated, Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -145,7 +145,7 @@ class Rib(BaseModel):
 class Skin(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    thickness_m: float = Field(..., gt=0.0, description="Skin thickness (m).")
+    thickness_m: float = Field(..., ge=0.0, description="Skin thickness (m); 0 until lofting is implemented.")
     material_ref: str = Field(..., min_length=1)
 
     @field_validator("material_ref")
@@ -221,7 +221,11 @@ class Flow(BaseModel):
 class Analysis(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    beam_n_elements: int = Field(..., ge=3, description="1-D beam mesh element count (multiples of 3 recommended).")
+    beam_n_elements: int = Field(
+        ...,
+        ge=3,
+        description="1-D beam mesh element count (positive multiple of lumped section count).",
+    )
     n_modes: int = Field(..., ge=1, description="Number of structural modes to compute.")
     run_mystran: bool = Field(..., description="Whether to invoke MYSTRAN SOL 103 when available.")
 
@@ -298,13 +302,17 @@ class WingConfig(BaseModel):
         if self.skin.material_ref not in refs:
             raise ValueError("skin.material_ref not in materials")
 
-        # Spars must not overlap in (y, x/c) occupancy
-        for i, a in enumerate(self.spars):
-            for b in self.spars[i + 1 :]:
-                y_overlap = a.y_start_m < b.y_end_m and b.y_start_m < a.y_end_m
-                x_same = abs(a.x_over_c - b.x_over_c) < 1e-9
-                if y_overlap and x_same:
-                    raise ValueError("spars overlap at same x/c over overlapping span")
+        # At fixed x/c, spar span ranges must not overlap or leave internal gaps.
+        by_x: dict[float, list[Spar]] = {}
+        for sp in self.spars:
+            by_x.setdefault(round(sp.x_over_c, 9), []).append(sp)
+        for x_c, group in by_x.items():
+            group_sorted = sorted(group, key=lambda s: s.y_start_m)
+            for a, b in zip(group_sorted, group_sorted[1:]):
+                if a.y_end_m > b.y_start_m + 1e-9:
+                    raise ValueError(f"spars overlap at x/c={x_c} over y={b.y_start_m}")
+                if b.y_start_m > a.y_end_m + 1e-9:
+                    raise ValueError(f"spars gap at x/c={x_c} between y={a.y_end_m} and y={b.y_start_m}")
 
         if self.flow.u_max_m_s <= self.flow.u_min_m_s:
             raise ValueError("flow.u_max_m_s must exceed u_min_m_s")

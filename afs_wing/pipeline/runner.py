@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Callable
 
 from afs_wing.loaders import load_wing_config
-from afs_wing.pipeline.manifest import read_manifest, sha256_file, sha256_json, write_manifest
+from afs_wing.pipeline.manifest import read_manifest, sha256_file, write_manifest
+from afs_wing.pipeline.stage_inputs import stage_inputs_hash, stage_outputs_present
 from afs_wing.pipeline.stages.geometry import run_geometry
 from afs_wing.pipeline.stages.section_properties import run_section_properties
 from afs_wing.pipeline.stages.structure_modal import run_structure_modal
@@ -47,22 +47,22 @@ def run_pipeline(repo_root: Path, wing_config_path: Path, *, force: bool = False
 
     manifest_path = root / "manifest.json"
     manifest = read_manifest(manifest_path)
-    config_hash = sha256_file(wing_config_path)
-    upstream: dict[str, Path] = {}
 
+    upstream: dict[str, Path] = {}
     stage_hashes: dict[str, str] = manifest.get("stage_hashes", {})
     for stage_name, fn in STAGES:
         stage_dir = root / stage_name
-        inputs_hash = sha256_json(
-            {
-                "config": config_hash,
-                "upstream": {k: str(v) for k, v in upstream.items()},
-            }
-        )
-        if not force and stage_hashes.get(stage_name) == inputs_hash and (stage_dir / f"{stage_name}.json").exists():
+        inputs_hash = stage_inputs_hash(stage_name, config, upstream)
+        if (
+            not force
+            and stage_hashes.get(stage_name) == inputs_hash
+            and stage_outputs_present(stage_name, stage_dir)
+        ):
             upstream[stage_name] = stage_dir
             continue
         fn(config, upstream, stage_dir)
+        if not stage_outputs_present(stage_name, stage_dir):
+            raise RuntimeError(f"stage {stage_name!r} finished without required outputs in {stage_dir}")
         upstream[stage_name] = stage_dir
         stage_hashes[stage_name] = inputs_hash
 
@@ -70,7 +70,7 @@ def run_pipeline(repo_root: Path, wing_config_path: Path, *, force: bool = False
         manifest_path,
         {
             "wing_config": str(wing_config_path.relative_to(repo_root)),
-            "config_sha256": config_hash,
+            "config_sha256": sha256_file(wing_config_path),
             "stage_hashes": stage_hashes,
             "unimplemented_stages": list(STUB_STAGES),
         },

@@ -30,12 +30,18 @@ from analytical.rayleigh_ritz import (
     solve_rayleigh_ritz_printed,
     solve_rayleigh_ritz_rebuilt,
 )
+PAIRED_MODE_SPECS = (
+    ("1st torsion", "1st_torsion"),
+    ("1st bending", "1st_bending"),
+    ("2nd torsion", "2nd_torsion"),
+    ("2nd bending", "2nd_bending"),
+)
+
 from pipeline.modal_pipeline import (
     CHOSEN_N_ELEMENTS,
     COMPARISON_CSV_COLUMNS,
     COMPARISON_MD_HEADERS,
     CONVERGENCE_MESHES,
-    PAIRED_MODE_SPECS,
     _build_comparison_rows,
     _write_comparison_csv,
     _write_comparison_md,

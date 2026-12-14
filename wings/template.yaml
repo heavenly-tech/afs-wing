@@ -5,54 +5,54 @@ meta:
   description: REPLACE_ME
   author: REPLACE_ME
 planform:
-  span_m: 1.0
-  root_chord_m: 0.5
-  tip_chord_m: 0.5
-  sweep_deg: 0.0
-  dihedral_deg: 0.0
+  span_m: REPLACE_ME
+  root_chord_m: REPLACE_ME
+  tip_chord_m: REPLACE_ME
+  sweep_deg: REPLACE_ME
+  dihedral_deg: REPLACE_ME
   twist_distribution:
-    - {y_m: 0.0, twist_deg: 0.0}
-    - {y_m: 1.0, twist_deg: 0.0}
+    - {y_m: REPLACE_ME, twist_deg: REPLACE_ME}
+    - {y_m: REPLACE_ME, twist_deg: REPLACE_ME}
 airfoil:
-  - {y_m: 0.0, naca_code: REPLACE_ME}
+  - {y_m: REPLACE_ME, naca_code: REPLACE_ME}
 spars:
-  - x_over_c: 0.3
-    y_start_m: 0.0
-    y_end_m: 1.0
+  - x_over_c: REPLACE_ME
+    y_start_m: REPLACE_ME
+    y_end_m: REPLACE_ME
     material_ref: REPLACE_ME
     section:
       type: prescribed_beam_section
-      ei_nm2: 1.0
-      gj_nm2_rad: 1.0
-      flexural_axis_x_m: 0.15
-      rho_a_kg_m2: 0.5
+      ei_nm2: REPLACE_ME
+      gj_nm2_rad: REPLACE_ME
+      flexural_axis_x_m: REPLACE_ME
+      rho_a_kg_m2: REPLACE_ME
 ribs: []
 skin:
-  thickness_m: 0.001
+  thickness_m: REPLACE_ME
   material_ref: REPLACE_ME
 materials:
   REPLACE_ME:
-    E_pa: 7.0e10
-    rho_kg_m3: 2700.0
-    nu: 0.33
+    E_pa: REPLACE_ME
+    rho_kg_m3: REPLACE_ME
+    nu: REPLACE_ME
 point_masses: []
 control_surface:
-  hinge_x_over_c: 0.7
-  y_start_m: 0.0
-  y_end_m: 1.0
-  chord_fraction: 0.3
+  hinge_x_over_c: REPLACE_ME
+  y_start_m: REPLACE_ME
+  y_end_m: REPLACE_ME
+  chord_fraction: REPLACE_ME
 actuator:
-  mass_kg: 0.1
-  x_m: 0.2
-  y_m: 0.5
+  mass_kg: REPLACE_ME
+  x_m: REPLACE_ME
+  y_m: REPLACE_ME
 boundary:
   type: clamped
 flow:
-  rho_kg_m3: 1.225
-  u_min_m_s: 0.0
-  u_max_m_s: 50.0
-  mach_max: 0.2
+  rho_kg_m3: REPLACE_ME
+  u_min_m_s: REPLACE_ME
+  u_max_m_s: REPLACE_ME
+  mach_max: REPLACE_ME
 analysis:
-  beam_n_elements: 6
-  n_modes: 4
-  run_mystran: false
+  beam_n_elements: REPLACE_ME
+  n_modes: REPLACE_ME
+  run_mystran: REPLACE_ME

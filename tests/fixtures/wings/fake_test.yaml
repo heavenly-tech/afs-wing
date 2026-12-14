@@ -47,7 +47,7 @@ spars:
       rho_a_kg_m2: 0.055
 ribs: []
 skin:
-  thickness_m: 0.001
+  thickness_m: 0.0
   material_ref: test_mat
 materials:
   test_mat:
@@ -63,7 +63,7 @@ control_surface:
 actuator:
   mass_kg: 0.01
   x_m: 0.04
-  y_m: 0.15
+  y_m: 0.1
 boundary:
   type: clamped
 flow:

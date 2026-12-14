@@ -51,7 +51,7 @@ spars:
       rho_a_kg_m2: 0.270
 ribs: []
 skin:
-  thickness_m: 0.001
+  thickness_m: 0.0
   material_ref: legacy_structure
 materials:
   legacy_structure:

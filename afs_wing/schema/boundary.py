@@ -17,15 +17,20 @@ class RootSpringBoundary(BaseModel):
     """Finite root stiffness (e.g. tunnel mount compliance)."""
 
     type: Literal["root_springs"] = "root_springs"
-    k_transverse_nm: float = Field(
+    k_bending_transverse_nm: float = Field(
         ...,
         gt=0.0,
-        description="Root translational spring along beam bending DOF (N/m).",
+        description="Root translational spring along bending DOF w (N/m).",
     )
-    k_rotation_nm_rad: float = Field(
+    k_bending_slope_nm_rad: float = Field(
         ...,
         gt=0.0,
-        description="Root rotational spring about the torsion/bending axis (N·m/rad).",
+        description="Root rotational spring on bending slope w' (N·m/rad).",
+    )
+    k_torsion_nm_rad: float = Field(
+        ...,
+        gt=0.0,
+        description="Root rotational spring on torsion DOF theta (N·m/rad).",
     )
 
 

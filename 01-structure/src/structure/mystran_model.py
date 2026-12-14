@@ -26,6 +26,7 @@ import numpy as np
 from pyNastran.bdf.bdf import BDF
 from pyNastran.bdf.case_control_deck import CaseControlDeck
 
+from common import wing_runtime
 from common.thesis_data import WingSection
 from .beam_fe import assemble_beam_fe, validate_beam_mesh_nodes, _resolve_fe_kwargs
 
@@ -92,6 +93,10 @@ def write_mystran_deck(
     actuator_y: float | None = None,
 ) -> tuple[Path, np.ndarray]:
     """Write a MYSTRAN SOL 103 BDF deck using pyNastran and return (path, y_nodes)."""
+    if wing_runtime.boundary_type() != "clamped":
+        raise NotImplementedError(
+            "MYSTRAN deck generation supports clamped roots only; root_springs are not yet implemented"
+        )
     sections, span_b, chord_c, actuator_mass, actuator_x, actuator_y = _resolve_fe_kwargs(
         sections=sections,
         span_b=span_b,
@@ -185,6 +190,22 @@ def write_mystran_deck(
             actuator_mass,
             cid=0,
             X=[d_a, 0.0, 0.0],
+            I=[0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        )
+
+    for pm in wing_runtime.point_masses_or_default():
+        nid = int(np.argmin(np.abs(y_nodes - pm.y_m)))
+        if abs(y_nodes[nid] - pm.y_m) > 1e-12:
+            raise ValueError(f"Point mass {pm.label!r} y={pm.y_m} is not a GRID node on this mesh")
+        sec_p = sections[_section_index_for_midpoint(pm.y_m, sections)]
+        d_p = pm.x_m - sec_p.xf
+        eid += 1
+        model.add_conm2(
+            eid,
+            nid + 1,
+            pm.mass_kg,
+            cid=0,
+            X=[d_p, 0.0, 0.0],
             I=[0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         )
 

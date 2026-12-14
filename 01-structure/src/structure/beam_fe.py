@@ -20,6 +20,7 @@ import numpy as np
 from scipy.linalg import eigh
 
 from common import wing_runtime
+from common.mode_labeling import relabel_modes_by_shape
 from common.thesis_data import (
     ACTUATOR_MASS_POINT,
     WING_GEOMETRY,
@@ -56,8 +57,9 @@ def validate_beam_mesh_nodes(
     sections: Sequence[WingSection] | None = None,
     span_b: float | None = None,
     actuator_y: float | None = None,
+    point_mass_ys: Sequence[float] | None = None,
 ) -> np.ndarray:
-    """Return y_nodes if section boundaries and actuator_y are mesh nodes."""
+    """Return y_nodes if section boundaries and concentrated mass y are mesh nodes."""
     sec, b, _c, _m, _x, ay = _resolve_fe_kwargs(
         sections=sections,
         span_b=span_b,
@@ -66,6 +68,9 @@ def validate_beam_mesh_nodes(
         actuator_x=None,
         actuator_y=actuator_y,
     )
+    pys = list(point_mass_ys or ())
+    for pm in wing_runtime.point_masses_or_default():
+        pys.append(pm.y_m)
     n_sec = len(sec)
     if n_elements < n_sec or n_elements % n_sec != 0:
         raise ValueError(
@@ -78,6 +83,11 @@ def validate_beam_mesh_nodes(
             raise ValueError(f"Section boundary y={s.y_start} is not a mesh node")
         if not np.any(np.isclose(y_nodes, s.y_end, atol=1e-12)):
             raise ValueError(f"Section boundary y={s.y_end} is not a mesh node")
+    if actuator_y is not None and ay > 0.0 and not np.any(np.isclose(y_nodes, ay, atol=1e-12)):
+        raise ValueError(f"Actuator y={ay} is not a mesh node")
+    for y in pys:
+        if y > 0.0 and not np.any(np.isclose(y_nodes, y, atol=1e-12)):
+            raise ValueError(f"Point mass y={y} is not a mesh node")
     return y_nodes
 
 MassFormulation = Literal["consistent", "lumped"]
@@ -251,6 +261,7 @@ def assemble_beam_fe(
         span_b=span_b,
         actuator_y=actuator_y,
     )
+    n_elements = len(y_nodes) - 1
 
     ndof = 3 * (n_elements + 1)
     K_b = np.zeros((ndof, ndof), dtype=float)
@@ -280,42 +291,46 @@ def assemble_beam_fe(
         M_t[np.ix_(idx, idx)] += me_t
         M_c[np.ix_(idx, idx)] += me_c
 
-    if actuator_mass > 0.0:
-        sec_a = _section_for_midpoint(actuator_y, sections)
-        d_a = actuator_x - sec_a.xf
-        # Locate element containing actuator_y (or exact node)
-        node_idx = int(np.argmin(np.abs(y_nodes - actuator_y)))
-        if abs(y_nodes[node_idx] - actuator_y) < 1e-12:
+    def _add_concentrated_mass(mass: float, x_m: float, y_m: float) -> None:
+        if mass <= 0.0:
+            return
+        sec_a = _section_for_midpoint(y_m, sections)
+        d_a = x_m - sec_a.xf
+        node_idx = int(np.argmin(np.abs(y_nodes - y_m)))
+        if abs(y_nodes[node_idx] - y_m) < 1e-12:
             wi, ti = 3 * node_idx, 3 * node_idx + 2
-            M_b[wi, wi] += actuator_mass
-            M_t[ti, ti] += actuator_mass * (d_a**2)
-            M_c[wi, ti] += actuator_mass * d_a
-            M_c[ti, wi] += actuator_mass * d_a
+            M_b[wi, wi] += mass
+            M_t[ti, ti] += mass * (d_a**2)
+            M_c[wi, ti] += mass * d_a
+            M_c[ti, wi] += mass * d_a
         else:
-            e = int(np.searchsorted(y_nodes, actuator_y, side="right") - 1)
+            e = int(np.searchsorted(y_nodes, y_m, side="right") - 1)
             e = max(0, min(e, n_elements - 1))
             y0, y1 = float(y_nodes[e]), float(y_nodes[e + 1])
             L = y1 - y0
-            xi = (actuator_y - y0) / L
+            xi = (y_m - y0) / L
             idx = [3 * e, 3 * e + 1, 3 * e + 2, 3 * (e + 1), 3 * (e + 1) + 1, 3 * (e + 1) + 2]
             if mass_formulation == "consistent":
                 nb = _hermite_shape_functions(xi, L)
                 nt = _linear_shape_functions(xi)
                 b_dofs = [idx[0], idx[1], idx[3], idx[4]]
                 t_dofs = [idx[2], idx[5]]
-                M_b[np.ix_(b_dofs, b_dofs)] += actuator_mass * np.outer(nb, nb)
-                M_t[np.ix_(t_dofs, t_dofs)] += actuator_mass * (d_a**2) * np.outer(nt, nt)
-                c_block = actuator_mass * d_a * np.outer(nb, nt)
+                M_b[np.ix_(b_dofs, b_dofs)] += mass * np.outer(nb, nb)
+                M_t[np.ix_(t_dofs, t_dofs)] += mass * (d_a**2) * np.outer(nt, nt)
+                c_block = mass * d_a * np.outer(nb, nt)
                 M_c[np.ix_(b_dofs, t_dofs)] += c_block
                 M_c[np.ix_(t_dofs, b_dofs)] += c_block.T
             else:
-                # Split linearly across end nodes for lumped mass
                 for n_local, weight in ((e, 1.0 - xi), (e + 1, xi)):
                     wi, ti = 3 * n_local, 3 * n_local + 2
-                    M_b[wi, wi] += weight * actuator_mass
-                    M_t[ti, ti] += weight * actuator_mass * (d_a**2)
-                    M_c[wi, ti] += weight * actuator_mass * d_a
-                    M_c[ti, wi] += weight * actuator_mass * d_a
+                    M_b[wi, wi] += weight * mass
+                    M_t[ti, ti] += weight * mass * (d_a**2)
+                    M_c[wi, ti] += weight * mass * d_a
+                    M_c[ti, wi] += weight * mass * d_a
+
+    _add_concentrated_mass(actuator_mass, actuator_x, actuator_y)
+    for pm in wing_runtime.point_masses_or_default():
+        _add_concentrated_mass(pm.mass_kg, pm.x_m, pm.y_m)
 
     K = 0.5 * ((K_b + K_t) + (K_b + K_t).T)
     M = 0.5 * ((M_b + M_t + M_c) + (M_b + M_t + M_c).T)
@@ -349,20 +364,41 @@ def _solve_clamped_system(
     mass_formulation: MassFormulation,
     n_modes: int,
 ) -> BeamFEResult:
-    """Apply cantilever BCs at y = 0, solve eigenproblem, and classify modes."""
+    """Apply root BCs at y = 0, solve eigenproblem, and classify modes."""
     y_nodes = assembled["y_nodes"]
     n_elements = len(y_nodes) - 1
     ndof = 3 * len(y_nodes)
 
-    K = assembled["K"]
+    K = assembled["K"].copy()
     K_b = assembled["K_b"]
     K_t = assembled["K_t"]
     M = assembled["M"]
     M_b = assembled["M_b"]
     M_t = assembled["M_t"]
 
-    # Clamp node 0 (DOFs 0, 1, 2: w=0, w'=0, theta=0)
-    free = np.arange(3, ndof)
+    springs = wing_runtime.root_springs_or_default()
+    clamped = wing_runtime.boundary_type() == "clamped"
+    if not clamped and springs is None:
+        raise ValueError("root_springs boundary requires spring stiffness values")
+
+    stiff = (
+        springs is not None
+        and min(
+            springs.k_bending_transverse_nm,
+            springs.k_bending_slope_nm_rad,
+            springs.k_torsion_nm_rad,
+        )
+        >= 1e9
+    )
+    use_ground_springs = not clamped and springs is not None and not stiff
+    if use_ground_springs:
+        K[0, 0] += springs.k_bending_transverse_nm
+        K[1, 1] += springs.k_bending_slope_nm_rad
+        K[2, 2] += springs.k_torsion_nm_rad
+        free = np.arange(0, ndof)
+    else:
+        free = np.arange(3, ndof)
+
     K_f = K[np.ix_(free, free)]
     M_f = M[np.ix_(free, free)]
 
@@ -389,9 +425,18 @@ def _solve_clamped_system(
             full_vecs[free, k] = v_free
     else:
         evals, vecs_free = eigh(K_f, M_f)
-        n_avail = min(n_modes, len(evals))
-        full_vecs = np.zeros((ndof, n_avail), dtype=float)
-        full_vecs[free, :] = vecs_free[:, :n_avail]
+        if use_ground_springs:
+            rigid_tol = 1e-8 * max(float(np.max(np.diag(K_f))), 1.0)
+            mode_indices = [k for k in range(len(evals)) if float(evals[k]) > rigid_tol]
+            n_avail = min(n_modes, len(mode_indices))
+            full_vecs = np.zeros((ndof, n_avail), dtype=float)
+            for j in range(n_avail):
+                full_vecs[free, j] = vecs_free[:, mode_indices[j]]
+            evals = np.array([evals[mode_indices[j]] for j in range(n_avail)], dtype=float)
+        else:
+            n_avail = min(n_modes, len(evals))
+            full_vecs = np.zeros((ndof, n_avail), dtype=float)
+            full_vecs[free, :] = vecs_free[:, :n_avail]
 
     ordinals = {
         1: "1st",
@@ -465,11 +510,12 @@ def _solve_clamped_system(
             )
         )
 
+    modes = relabel_modes_by_shape(modes)
     return BeamFEResult(
         n_elements=n_elements,
         mass_formulation=mass_formulation,
         y_nodes=y_nodes,
-        modes=tuple(modes),
+        modes=modes,
     )
 
 
@@ -484,7 +530,7 @@ def solve_beam_fe(
     actuator_x: float | None = None,
     actuator_y: float | None = None,
 ) -> BeamFEResult:
-    """Solve the 3-section wing cantilever beam FE modal problem."""
+    """Solve the piecewise beam cantilever FE modal problem for the active wing."""
     assembled = assemble_beam_fe(
         n_elements=n_elements,
         sections=sections,

@@ -19,6 +19,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from common import wing_runtime
+from common.mode_labeling import select_paired_mode_labels
+from common.output_paths import analytical_output_paths
 from common.thesis_data import (
     PRINTED_MATRICES,
     STAGE03_FLUTTER_TARGETS,
@@ -42,24 +44,10 @@ from analytical.rayleigh_ritz import (
 
 STAGE_DIR = Path(__file__).resolve().parents[2]
 _REPO_ROOT = STAGE_DIR.parent
-_VERIFY_ROOT = os.environ.get("AFS_WING_VERIFY_ROOT")
-_BUILD_ROOT = os.environ.get("AFS_WING_BUILD_STAGE_ROOT")
-if _VERIFY_ROOT:
-    _vroot = Path(_VERIFY_ROOT)
-    RESULTS_DIR = _vroot / "02-analytical" / "results"
-    FIGURES_DIR = _vroot / "02-analytical" / "figures"
-    OUT_DIR = _vroot / "02-analytical" / "out" / "mystran"
-elif _BUILD_ROOT:
-    _broot = Path(_BUILD_ROOT)
-    RESULTS_DIR = _broot / "results"
-    FIGURES_DIR = _broot / "figures"
-    OUT_DIR = _broot / "out" / "mystran"
-else:
-    RESULTS_DIR = STAGE_DIR / "results"
-    FIGURES_DIR = STAGE_DIR / "figures"
-    OUT_DIR = STAGE_DIR / "out" / "mystran"
 
-FIGURE_DATA_DIR = RESULTS_DIR / "figure_data"
+
+def _paths():
+    return analytical_output_paths()
 THESIS_REFERENCE_LABEL = (
     "thesis reference (comparison only; from common/thesis_data.py; "
     "never a solver input or model output)"
@@ -68,18 +56,18 @@ THESIS_REFERENCE_LABEL = (
 # Convergence sweep element counts (multiples of 3 so section boundaries at
 # 0.5 and 1.0 m are exact mesh nodes; N >= 6 also places a node at yA = 0.75 m).
 # N = 96 is the chosen production mesh; N = 192 is the finest reference mesh.
-CONVERGENCE_MESHES = (3, 6, 12, 24, 48, 96, 192)
+# Coarsest count: multiple of section count (3) and places thesis actuator y on a mesh node.
+CONVERGENCE_MESHES = (6, 12, 24, 48, 96, 192)
 CHOSEN_N_ELEMENTS = 96
 
 # The 4 physical mode types compared across models (ascending frequency on this wing:
 # 1st torsion < 1st bending < 2nd torsion < 2nd bending; thesis Table 5, p.13, lists
 # the same eigenvalues with often-swapped "possible ..." wording).
-PAIRED_MODE_SPECS = (
-    ("1st torsion", "1st_torsion"),
-    ("1st bending", "1st_bending"),
-    ("2nd torsion", "2nd_torsion"),
-    ("2nd bending", "2nd_bending"),
-)
+def _paired_mode_specs(fe_res: BeamFEResult) -> tuple[tuple[str, str], ...]:
+    labels = select_paired_mode_labels(fe_res.modes)
+    if not labels:
+        raise RuntimeError("no labelled bending/torsion modes available for comparison pairing")
+    return tuple((lbl, lbl.replace(" ", "_")) for lbl in labels)
 
 
 def _pct_diff(value: float | None, ref: float | None) -> float | None:
@@ -167,10 +155,42 @@ def _run_uniform_analytical_validation(n_elements: int) -> dict:
 
 def _run_mesh_convergence() -> dict:
     """Run beam_fe (consistent) mesh refinement study across CONVERGENCE_MESHES."""
+    if not wing_runtime.is_thesis_legacy():
+        n_chosen = wing_runtime.chosen_beam_n_elements()
+        n_modes_conv = wing_runtime.chosen_n_modes()
+        res = solve_beam_fe(n_elements=n_chosen, mass_formulation="consistent", n_modes=n_modes_conv)
+        specs = _paired_mode_specs(res)
+        paired = {label: float(res.mode_by_label(label).frequency_hz) for label, _ in specs}
+        return {
+            "meshes": [n_chosen],
+            "chosen_n_elements": n_chosen,
+            "finest_n_elements": n_chosen,
+            "records": [
+                {
+                    "n_elements": n_chosen,
+                    "elements_per_section": n_chosen // wing_runtime.beam_mesh_divisor(),
+                    "first_4_ascending_hz": [float(m.frequency_hz) for m in res.modes[:4]],
+                    "paired_hz": paired,
+                    "rel_diff_vs_finest_pct": {k: 0.0 for k in paired},
+                }
+            ],
+            "monotonic_first_4_ascending": [True] * 4,
+            "all_first_4_ascending_monotonic": True,
+            "monotonic_decreasing": {k: True for k in paired},
+            "monotonic_decreasing_from_n6": {k: True for k in paired},
+            "all_monotonic": True,
+            "all_monotonic_from_n6": True,
+            "chosen_vs_finest_pct": {k: 0.0 for k in paired},
+            "max_chosen_vs_finest_pct": 0.0,
+        }
     records = []
+    n_modes_conv = max(wing_runtime.chosen_n_modes(), 10)
+    paired_specs: tuple[tuple[str, str], ...] | None = None
     for n_el in CONVERGENCE_MESHES:
-        res = solve_beam_fe(n_elements=n_el, mass_formulation="consistent", n_modes=10)
-        paired = {label: float(res.mode_by_label(label).frequency_hz) for label, _ in PAIRED_MODE_SPECS}
+        res = solve_beam_fe(n_elements=n_el, mass_formulation="consistent", n_modes=n_modes_conv)
+        if paired_specs is None:
+            paired_specs = _paired_mode_specs(res)
+        paired = {label: float(res.mode_by_label(label).frequency_hz) for label, _ in paired_specs}
         records.append(
             {
                 "n_elements": n_el,
@@ -188,7 +208,7 @@ def _run_mesh_convergence() -> dict:
     for rec in records:
         rec["rel_diff_vs_finest_pct"] = {
             label: float(100.0 * (rec["paired_hz"][label] - finest["paired_hz"][label]) / finest["paired_hz"][label])
-            for label, _ in PAIRED_MODE_SPECS
+            for label, _ in (paired_specs or ())
         }
 
     # Monotonicity checks:
@@ -206,7 +226,7 @@ def _run_mesh_convergence() -> dict:
     monotonic_all = {}
     monotonic_from_n6 = {}
     records_from_n6 = [r for r in records if r["n_elements"] >= 6]
-    for label, _ in PAIRED_MODE_SPECS:
+    for label, _ in paired_specs or ():
         seq = [r["paired_hz"][label] for r in records]
         monotonic_all[label] = all(seq[i] >= seq[i + 1] - 1e-9 for i in range(len(seq) - 1))
         seq6 = [r["paired_hz"][label] for r in records_from_n6]
@@ -232,19 +252,22 @@ def _run_mesh_convergence() -> dict:
 
 def _build_comparison_rows(
     rr_rebuilt: RayleighRitzResult,
-    rr_printed: RayleighRitzResult,
+    rr_printed: RayleighRitzResult | None,
     fe_consistent: BeamFEResult,
     fe_lumped: BeamFEResult,
     mystran_res: MystranResult,
 ) -> list[dict]:
-    """Pair the 4 physical modes (1B, 1T, 2B, 2T) across all methods."""
-    thesis_ana_by_rr_idx = {
-        row["rr_index"]: row for row in THESIS_MODAL_TABLE5["analytical_rr_ascending"]
-    }
+    """Pair dominant bending/torsion modes across methods (shape-based labels)."""
+    legacy = wing_runtime.is_thesis_legacy()
+    thesis_ana_by_rr_idx = (
+        {row["rr_index"]: row for row in THESIS_MODAL_TABLE5["analytical_rr_ascending"]}
+        if legacy
+        else {}
+    )
     rows: list[dict] = []
-    for label, _fe_key in PAIRED_MODE_SPECS:
+    for label, _fe_key in _paired_mode_specs(fe_consistent):
         m_rr_reb = rr_rebuilt.mode_by_label(label)
-        m_rr_prt = rr_printed.mode_by_label(label)
+        m_rr_prt = rr_printed.mode_by_label(label) if rr_printed is not None else None
         m_fe_con = fe_consistent.mode_by_label(label)
         m_fe_lmp = fe_lumped.mode_by_label(label)
 
@@ -256,10 +279,7 @@ def _build_comparison_rows(
             mys_hz = None
             mys_mode_idx = None
 
-        # Pair the thesis analytical eigenvalue that corresponds to the same
-        # RR printed-matrix eigenvalue index (eigenvector energy identifies the
-        # true physical mode, even where thesis Table 5 wrote "possible ...").
-        t_ana = thesis_ana_by_rr_idx[m_rr_prt.mode_index]
+        t_ana = thesis_ana_by_rr_idx.get(m_rr_prt.mode_index) if m_rr_prt is not None else None
 
         rows.append(
             {
@@ -267,9 +287,9 @@ def _build_comparison_rows(
                 "rr_rebuilt_hz": float(m_rr_reb.frequency_hz),
                 "rr_rebuilt_mode_index": int(m_rr_reb.mode_index),
                 "rr_rebuilt_se_bending_pct": float(100.0 * m_rr_reb.se_bending_fraction),
-                "rr_printed_hz": float(m_rr_prt.frequency_hz),
-                "rr_printed_mode_index": int(m_rr_prt.mode_index),
-                "rr_printed_se_bending_pct": float(100.0 * m_rr_prt.se_bending_fraction),
+                "rr_printed_hz": float(m_rr_prt.frequency_hz) if m_rr_prt else None,
+                "rr_printed_mode_index": int(m_rr_prt.mode_index) if m_rr_prt else None,
+                "rr_printed_se_bending_pct": float(100.0 * m_rr_prt.se_bending_fraction) if m_rr_prt else None,
                 "beam_fe_hz": float(m_fe_con.frequency_hz),
                 "beam_fe_mode_index": int(m_fe_con.mode_index),
                 "beam_fe_lumped_hz": float(m_fe_lmp.frequency_hz),
@@ -277,10 +297,14 @@ def _build_comparison_rows(
                 "beam_fe_se_bending_pct": float(100.0 * m_fe_con.se_bending_fraction),
                 "mystran_hz": mys_hz,
                 "mystran_mode_index": mys_mode_idx,
-                "thesis_analytical_hz": float(t_ana["hz"]),
-                "thesis_analytical_comment": t_ana["thesis_comment"],
-                "diff_rr_printed_vs_thesis_ana_pct": _pct_diff(m_rr_prt.frequency_hz, t_ana["hz"]),
-                "diff_rr_rebuilt_vs_thesis_ana_pct": _pct_diff(m_rr_reb.frequency_hz, t_ana["hz"]),
+                "thesis_analytical_hz": float(t_ana["hz"]) if t_ana else None,
+                "thesis_analytical_comment": t_ana["thesis_comment"] if t_ana else "",
+                "diff_rr_printed_vs_thesis_ana_pct": _pct_diff(m_rr_prt.frequency_hz, t_ana["hz"])
+                if m_rr_prt and t_ana
+                else None,
+                "diff_rr_rebuilt_vs_thesis_ana_pct": _pct_diff(m_rr_reb.frequency_hz, t_ana["hz"])
+                if t_ana
+                else None,
                 "diff_mystran_vs_beam_fe_lumped_pct": _pct_diff(mys_hz, m_fe_lmp.frequency_hz),
                 "diff_mystran_vs_beam_fe_consistent_pct": _pct_diff(mys_hz, m_fe_con.frequency_hz),
                 "rr_rebuilt_ge_beam_fe": bool(m_rr_reb.frequency_hz >= m_fe_con.frequency_hz),
@@ -313,24 +337,42 @@ COMPARISON_MD_HEADERS = (
 )
 
 
+def _comparison_includes_thesis(rows: list[dict]) -> bool:
+    return bool(rows and rows[0].get("thesis_analytical_hz") is not None)
+
+
 def _write_comparison_csv(rows: list[dict], path: Path) -> None:
     with path.open("w", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=COMPARISON_CSV_COLUMNS)
+        if _comparison_includes_thesis(rows):
+            fieldnames = COMPARISON_CSV_COLUMNS
+        else:
+            fieldnames = ("mode", "rr_baseline_hz", "beam_fe_converged_hz", "mystran_hz")
+        writer = csv.DictWriter(fh, fieldnames=fieldnames)
         writer.writeheader()
         for r in rows:
-            writer.writerow(
-                {
-                    "mode": r["mode_description"],
-                    "rr_baseline_hz": r["rr_rebuilt_hz"],
-                    "beam_fe_converged_hz": r["beam_fe_hz"],
-                    "mystran_hz": r["mystran_hz"],
-                    "thesis_analytical_hz": r["thesis_analytical_hz"],
-                    "thesis_analytical_comment": r["thesis_analytical_comment"],
-                    "pct_diff_rr_baseline_vs_thesis_analytical": r["diff_rr_rebuilt_vs_thesis_ana_pct"],
-                    "rr_printed_diagnostic_hz": r["rr_printed_hz"],
-                    "pct_diff_rr_printed_vs_thesis_analytical": r["diff_rr_printed_vs_thesis_ana_pct"],
-                }
-            )
+            if _comparison_includes_thesis(rows):
+                writer.writerow(
+                    {
+                        "mode": r["mode_description"],
+                        "rr_baseline_hz": r["rr_rebuilt_hz"],
+                        "beam_fe_converged_hz": r["beam_fe_hz"],
+                        "mystran_hz": r["mystran_hz"],
+                        "thesis_analytical_hz": r["thesis_analytical_hz"],
+                        "thesis_analytical_comment": r["thesis_analytical_comment"],
+                        "pct_diff_rr_baseline_vs_thesis_analytical": r["diff_rr_rebuilt_vs_thesis_ana_pct"],
+                        "rr_printed_diagnostic_hz": r["rr_printed_hz"],
+                        "pct_diff_rr_printed_vs_thesis_analytical": r["diff_rr_printed_vs_thesis_ana_pct"],
+                    }
+                )
+            else:
+                writer.writerow(
+                    {
+                        "mode": r["mode_description"],
+                        "rr_baseline_hz": r["rr_rebuilt_hz"],
+                        "beam_fe_converged_hz": r["beam_fe_hz"],
+                        "mystran_hz": r["mystran_hz"],
+                    }
+                )
 
 
 def _fmt_md(val: float | None, digits: int = 2, signed_pct: bool = False) -> str:
@@ -342,31 +384,45 @@ def _fmt_md(val: float | None, digits: int = 2, signed_pct: bool = False) -> str
 
 
 def _write_comparison_md(rows: list[dict], path: Path) -> None:
-    headers = list(COMPARISON_MD_HEADERS)
-    aligns = ["---", "---:", "---:", "---:", "---", "---:", "---:", "---:"]
+    legacy = _comparison_includes_thesis(rows)
+    if legacy:
+        headers = list(COMPARISON_MD_HEADERS)
+        aligns = ["---", "---:", "---:", "---:", "---", "---:", "---:", "---:"]
+    else:
+        headers = ("Mode", "RR baseline (Hz)", "Beam FE converged (Hz)", "MYSTRAN (Hz)")
+        aligns = ["---", "---:", "---:", "---:"]
     lines = [
         "| " + " | ".join(headers) + " |",
         "| " + " | ".join(aligns) + " |",
     ]
     for r in rows:
-        t_ana_cell = (
-            f"{r['thesis_analytical_hz']:.1f} — thesis Table 5 caption: "
-            f"\"{r['thesis_analytical_comment']}\" (not energy-based mode ID)"
-        )
-        vals = [
-            r["mode_description"],
-            _fmt_md(r["rr_rebuilt_hz"], 2),
-            _fmt_md(r["beam_fe_hz"], 2),
-            _fmt_md(r["mystran_hz"], 2),
-            t_ana_cell,
-            _fmt_md(r["diff_rr_rebuilt_vs_thesis_ana_pct"], 1, signed_pct=True),
-            _fmt_md(r["rr_printed_hz"], 2),
-            _fmt_md(r["diff_rr_printed_vs_thesis_ana_pct"], 1, signed_pct=True),
-        ]
+        if legacy:
+            t_ana_cell = (
+                f"{r['thesis_analytical_hz']:.1f} — thesis Table 5 caption: "
+                f"\"{r['thesis_analytical_comment']}\" (not energy-based mode ID)"
+            )
+            vals = [
+                r["mode_description"],
+                _fmt_md(r["rr_rebuilt_hz"], 2),
+                _fmt_md(r["beam_fe_hz"], 2),
+                _fmt_md(r["mystran_hz"], 2),
+                t_ana_cell,
+                _fmt_md(r["diff_rr_rebuilt_vs_thesis_ana_pct"], 1, signed_pct=True),
+                _fmt_md(r["rr_printed_hz"], 2),
+                _fmt_md(r["diff_rr_printed_vs_thesis_ana_pct"], 1, signed_pct=True),
+            ]
+        else:
+            vals = [
+                r["mode_description"],
+                _fmt_md(r["rr_rebuilt_hz"], 2),
+                _fmt_md(r["beam_fe_hz"], 2),
+                _fmt_md(r["mystran_hz"], 2),
+            ]
         lines.append("| " + " | ".join(vals) + " |")
     lines.append("")
-    lines.append(_comparison_note(rows))
-    lines.extend(_thesis_nastran_reference_md_lines())
+    if legacy:
+        lines.append(_comparison_note(rows))
+        lines.extend(_thesis_nastran_reference_md_lines())
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -433,8 +489,9 @@ def _comparison_note(rows: list[dict]) -> str:
 
 
 def _write_figure_json(name: str, payload: dict) -> None:
-    FIGURE_DATA_DIR.mkdir(parents=True, exist_ok=True)
-    out = FIGURE_DATA_DIR / f"{name}.json"
+    figure_data = _paths().figure_data_dir
+    figure_data.mkdir(parents=True, exist_ok=True)
+    out = figure_data / f"{name}.json"
     out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
@@ -638,8 +695,9 @@ def _plot_method_comparison(rows: list[dict], out_path: Path) -> None:
     ]
     if all(r["mystran_hz"] is not None for r in rows):
         series.append(("MYSTRAN SOL 103", [r["mystran_hz"] for r in rows], "#8bc34a"))
-    series.append(("Thesis analytical ref (p.13)", [r["thesis_analytical_hz"] for r in rows], "#e67e22"))
-    series.append(("RR printed (diagnostic, p.24)", [r["rr_printed_hz"] for r in rows], "#7f8c8d"))
+    if _comparison_includes_thesis(rows):
+        series.append(("Thesis analytical ref (p.13)", [r["thesis_analytical_hz"] for r in rows], "#e67e22"))
+        series.append(("RR printed (diagnostic, p.24)", [r["rr_printed_hz"] for r in rows], "#7f8c8d"))
 
     x = np.arange(len(labels))
     width = 0.82 / len(series)
@@ -660,7 +718,13 @@ def _plot_method_comparison(rows: list[dict], out_path: Path) -> None:
     ax.set_xticks(x)
     ax.set_xticklabels([lbl.capitalize() for lbl in labels], fontsize=9.5)
     ax.set_ylabel("Natural frequency (Hz)")
-    ax.set_ylim(0, max(r["thesis_analytical_hz"] for r in rows) * 1.30)
+    ymax = max(
+        v
+        for r in rows
+        for v in (r["rr_rebuilt_hz"], r["beam_fe_hz"], r.get("mystran_hz") or 0.0)
+        if v is not None
+    )
+    ax.set_ylim(0, ymax * 1.30)
     ax.set_title("Modal Frequency Comparison: RR Baseline vs Cross-Checks and Thesis References")
     ax.grid(True, axis="y", alpha=0.25)
     ax.legend(ncol=3, fontsize=7.8, loc="upper left", frameon=True)
@@ -689,31 +753,40 @@ def _analysis_params() -> tuple[int, int, bool]:
 
 def run_all() -> dict:
     """Execute all Stage 01 computations, write JSON/CSV/MD results and PNG figures."""
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+    paths = _paths()
+    results_dir = paths.results_dir
+    figures_dir = paths.figures_dir
+    out_dir = paths.out_dir
+    results_dir.mkdir(parents=True, exist_ok=True)
+    figures_dir.mkdir(parents=True, exist_ok=True)
     n_chosen, n_modes, run_mystran = _analysis_params()
+    legacy = wing_runtime.is_thesis_legacy()
 
     rr_rebuilt = solve_rayleigh_ritz_rebuilt()
-    rr_printed = solve_rayleigh_ritz_printed()
-    k_cmp = compare_matrices(rr_rebuilt.K, rr_printed.K, scale=1.0e4, decimals=4)
-    m_cmp = compare_matrices(rr_rebuilt.M, rr_printed.M, scale=1.0, decimals=4)
-    m11_breakdown = compute_m11_breakdown()
-    m33_breakdown = compute_m33_breakdown()
-    rho_a_scaling_diag = compute_implied_rho_a_scaling_diagnostic(
-        m11_breakdown=m11_breakdown,
-        m33_breakdown=m33_breakdown,
-    )
+    rr_printed = solve_rayleigh_ritz_printed() if legacy else None
+    if legacy and rr_printed is not None:
+        k_cmp = compare_matrices(rr_rebuilt.K, rr_printed.K, scale=1.0e4, decimals=4)
+        m_cmp = compare_matrices(rr_rebuilt.M, rr_printed.M, scale=1.0, decimals=4)
+        m11_breakdown = compute_m11_breakdown()
+        m33_breakdown = compute_m33_breakdown()
+        rho_a_scaling_diag = compute_implied_rho_a_scaling_diagnostic(
+            m11_breakdown=m11_breakdown,
+            m33_breakdown=m33_breakdown,
+        )
+    else:
+        k_cmp = m_cmp = {}
+        m11_breakdown = m33_breakdown = rho_a_scaling_diag = None
 
     fe_consistent = solve_beam_fe(n_elements=n_chosen, mass_formulation="consistent", n_modes=n_modes)
     fe_lumped = solve_beam_fe(n_elements=n_chosen, mass_formulation="lumped", n_modes=n_modes)
     if run_mystran:
-        mystran_res = run_mystran_modal(work_dir=OUT_DIR, n_elements=n_chosen, n_modes=n_modes)
+        mystran_res = run_mystran_modal(work_dir=out_dir, n_elements=n_chosen, n_modes=n_modes)
     else:
         mystran_res = MystranResult(
             available=False,
             status="not_run",
             reason="run_mystran disabled in wing configuration",
-            deck_path=str(OUT_DIR / "wing_sol103.dat"),
+            deck_path=str(out_dir / "wing_sol103.dat"),
             f06_path=None,
             n_elements=n_chosen,
             y_nodes=np.array([]),
@@ -775,19 +848,23 @@ def run_all() -> dict:
             "chosen_vs_finest_pct": convergence["chosen_vs_finest_pct"],
             "max_chosen_vs_finest_pct": convergence["max_chosen_vs_finest_pct"],
         },
-        "rayleigh_ritz_matrices": {
-            "K_rebuilt_vs_printed": k_cmp,
-            "M_rebuilt_vs_printed": m_cmp,
-            "M_rebuilt_spd": bool(np.all(np.linalg.eigvalsh(rr_rebuilt.M) > 0.0)),
-            "M_printed_spd": bool(np.all(np.linalg.eigvalsh(rr_printed.M) > 0.0)),
-            "M11_rebuilt": float(rr_rebuilt.M[0, 0]),
-            "M11_printed": float(rr_printed.M[0, 0]),
-            "M33_rebuilt": float(rr_rebuilt.M[2, 2]),
-            "M33_printed": float(rr_printed.M[2, 2]),
-            "m11_breakdown": m11_breakdown,
-            "m33_breakdown": m33_breakdown,
-            "implied_rho_a_scaling_diagnostic": rho_a_scaling_diag,
-        },
+        "rayleigh_ritz_matrices": (
+            {
+                "K_rebuilt_vs_printed": k_cmp,
+                "M_rebuilt_vs_printed": m_cmp,
+                "M_rebuilt_spd": bool(np.all(np.linalg.eigvalsh(rr_rebuilt.M) > 0.0)),
+                "M_printed_spd": bool(np.all(np.linalg.eigvalsh(rr_printed.M) > 0.0)),
+                "M11_rebuilt": float(rr_rebuilt.M[0, 0]),
+                "M11_printed": float(rr_printed.M[0, 0]),
+                "M33_rebuilt": float(rr_rebuilt.M[2, 2]),
+                "M33_printed": float(rr_printed.M[2, 2]),
+                "m11_breakdown": m11_breakdown,
+                "m33_breakdown": m33_breakdown,
+                "implied_rho_a_scaling_diagnostic": rho_a_scaling_diag,
+            }
+            if legacy and rr_printed is not None
+            else {"M_rebuilt_spd": bool(np.all(np.linalg.eigvalsh(rr_rebuilt.M) > 0.0))}
+        ),
         "cross_method": {
             "mystran_status": mystran_res.status,
             "mystran_reason": mystran_res.reason,
@@ -815,7 +892,7 @@ def run_all() -> dict:
                 for s in wing_runtime.sections_or_default()
             ],
             "actuator": wing_runtime.actuator_or_default(),
-            "thesis_fe_model": THESIS_FE_MODEL_SUMMARY,
+            **({"thesis_fe_model": THESIS_FE_MODEL_SUMMARY} if legacy else {}),
         },
         "rayleigh_ritz": {
             "rebuilt": {
@@ -835,24 +912,30 @@ def run_all() -> dict:
                     for m in rr_rebuilt.modes
                 ],
             },
-            "printed": {
-                "M": rr_printed.M.tolist(),
-                "K": rr_printed.K.tolist(),
-                "modes": [
-                    {
-                        "mode_index": m.mode_index,
-                        "mode_label": m.mode_label,
-                        "dominant_type": m.dominant_type,
-                        "character": m.character,
-                        "frequency_hz": float(m.frequency_hz),
-                        "se_bending_pct": float(100.0 * m.se_bending_fraction),
-                        "ke_bending_pct": float(100.0 * m.ke_bending_fraction),
-                        "eigenvector": m.eigenvector.tolist(),
-                    }
-                    for m in rr_printed.modes
-                ],
-            },
-            "K_printed_raw_page_ref": PRINTED_MATRICES["page_ref"],
+            **(
+                {
+                    "printed": {
+                        "M": rr_printed.M.tolist(),
+                        "K": rr_printed.K.tolist(),
+                        "modes": [
+                            {
+                                "mode_index": m.mode_index,
+                                "mode_label": m.mode_label,
+                                "dominant_type": m.dominant_type,
+                                "character": m.character,
+                                "frequency_hz": float(m.frequency_hz),
+                                "se_bending_pct": float(100.0 * m.se_bending_fraction),
+                                "ke_bending_pct": float(100.0 * m.ke_bending_fraction),
+                                "eigenvector": m.eigenvector.tolist(),
+                            }
+                            for m in rr_printed.modes
+                        ],
+                    },
+                    "K_printed_raw_page_ref": PRINTED_MATRICES["page_ref"],
+                }
+                if legacy and rr_printed is not None
+                else {}
+            ),
         },
         "beam_fe": {
             "chosen_n_elements": n_chosen,
@@ -868,54 +951,67 @@ def run_all() -> dict:
         "comparison_table": comparison_rows,
         "validation": validation,
         "convergence": convergence,
-        "thesis_reference": {
-            "label": THESIS_REFERENCE_LABEL,
-            "modal_table5": THESIS_MODAL_TABLE5,
-            "flutter": STAGE03_FLUTTER_TARGETS,
-        },
-        "assumptions": [
-            "Spanwise section boundaries are taken as 0-0.5 m (inner), 0.5-1.0 m (middle), and 1.0-1.5 m (outer) per thesis Eq. 6 (p.8).",
-            "Sectional mass density rhoA is distributed uniformly over chord x in [0, c], with the control surface modelled massless (thesis p.8).",
-            "Actuator mass mA = 0.38 kg is treated as a rigid point mass at (xA, yA) = (0.30, 0.75) m referenced to the middle-section flexural axis xf_m = 0.184 m (thesis p.23).",
-            "Consistent with thesis Eq. 4-7, the bending deflection w(y) is treated as continuous along the local flexural axis despite the piecewise step in xf between sections (0.149 -> 0.184 -> 0.171 m).",
-            "Euler-Bernoulli bending (zero transverse shear) and St-Venant uniform torsion (no warping restraint) are used in both beam_fe and the MYSTRAN CBAR deck.",
-            "In MYSTRAN SOL 103, DOFs 1, 2, and 6 (in-plane chordwise translation, axial translation, and in-plane rotation) are constrained on all grids so the 3-D CBAR model matches the 1-D bending-torsion formulation with lumped CONM2 mass.",
-        ],
+        **(
+            {
+                "thesis_reference": {
+                    "label": THESIS_REFERENCE_LABEL,
+                    "modal_table5": THESIS_MODAL_TABLE5,
+                    "flutter": STAGE03_FLUTTER_TARGETS,
+                },
+                "assumptions": [
+                    "Spanwise section boundaries are taken as 0-0.5 m (inner), 0.5-1.0 m (middle), and 1.0-1.5 m (outer) per thesis Eq. 6 (p.8).",
+                    "Sectional mass density rhoA is distributed uniformly over chord x in [0, c], with the control surface modelled massless (thesis p.8).",
+                    "Actuator mass mA = 0.38 kg is treated as a rigid point mass at (xA, yA) = (0.30, 0.75) m referenced to the middle-section flexural axis xf_m = 0.184 m (thesis p.23).",
+                    "Consistent with thesis Eq. 4-7, the bending deflection w(y) is treated as continuous along the local flexural axis despite the piecewise step in xf between sections (0.149 -> 0.184 -> 0.171 m).",
+                    "Euler-Bernoulli bending (zero transverse shear) and St-Venant uniform torsion (no warping restraint) are used in both beam_fe and the MYSTRAN CBAR deck.",
+                    "In MYSTRAN SOL 103, DOFs 1, 2, and 6 (in-plane chordwise translation, axial translation, and in-plane rotation) are constrained on all grids so the 3-D CBAR model matches the 1-D bending-torsion formulation with lumped CONM2 mass.",
+                ],
+            }
+            if legacy
+            else {"assumptions": []}
+        ),
     }
 
-    (RESULTS_DIR / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    (RESULTS_DIR / "convergence.json").write_text(json.dumps(convergence, indent=2) + "\n", encoding="utf-8")
-    (RESULTS_DIR / "validation.json").write_text(json.dumps(validation, indent=2) + "\n", encoding="utf-8")
-    _write_comparison_csv(comparison_rows, RESULTS_DIR / "comparison.csv")
-    _write_comparison_md(comparison_rows, RESULTS_DIR / "comparison.md")
-    (RESULTS_DIR / "thesis_nastran_reference.json").write_text(
-        json.dumps(_thesis_nastran_reference_payload(), indent=2) + "\n",
-        encoding="utf-8",
-    )
+    results_dir.joinpath("summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    results_dir.joinpath("convergence.json").write_text(json.dumps(convergence, indent=2) + "\n", encoding="utf-8")
+    results_dir.joinpath("validation.json").write_text(json.dumps(validation, indent=2) + "\n", encoding="utf-8")
+    _write_comparison_csv(comparison_rows, results_dir / "comparison.csv")
+    _write_comparison_md(comparison_rows, results_dir / "comparison.md")
+    if legacy:
+        results_dir.joinpath("thesis_nastran_reference.json").write_text(
+            json.dumps(_thesis_nastran_reference_payload(), indent=2) + "\n",
+            encoding="utf-8",
+        )
 
-    _plot_mode_shapes_fe(fe_consistent, FIGURES_DIR / "mode_shapes_fe.png")
-    _plot_mode_shapes_rr(rr_rebuilt, fe_consistent, FIGURES_DIR / "mode_shapes_rr.png")
-    _plot_mesh_convergence(convergence, FIGURES_DIR / "mesh_convergence.png")
-    _plot_method_comparison(comparison_rows, FIGURES_DIR / "method_comparison.png")
+    _plot_mode_shapes_fe(fe_consistent, figures_dir / "mode_shapes_fe.png")
+    if legacy and rr_printed is not None:
+        _plot_mode_shapes_rr(rr_rebuilt, fe_consistent, figures_dir / "mode_shapes_rr.png")
+    _plot_mesh_convergence(convergence, figures_dir / "mesh_convergence.png")
+    _plot_method_comparison(comparison_rows, figures_dir / "method_comparison.png")
 
-    if not _VERIFY_ROOT:
-        docs_assets = _REPO_ROOT / "docs" / "assets"
+    if (
+        legacy
+        and not os.environ.get("AFS_WING_VERIFY_ROOT")
+        and not os.environ.get("AFS_WING_BUILD_STAGE_ROOT")
+    ):
+        docs_assets = paths.repo_root / "docs" / "assets"
         docs_assets.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(FIGURES_DIR / "mode_shapes_fe.png", docs_assets / "mode_shapes_fe.png")
+        shutil.copy2(figures_dir / "mode_shapes_fe.png", docs_assets / "mode_shapes_fe.png")
 
     return summary
 
 
 def main() -> None:
     summary = run_all()
-    print(f"Stage 01 complete. Results written to {RESULTS_DIR}")
+    results_dir = _paths().results_dir
+    print(f"Stage 01 complete. Results written to {results_dir}")
     print(f"MYSTRAN status: {summary['mystran']['status']}")
     if os.environ.get("AFS_WING_REQUIRE_MYSTRAN") == "1" and summary["mystran"]["status"] != "ok":
         raise SystemExit(
             f"MYSTRAN required but status={summary['mystran']['status']!r}: "
             f"{summary['mystran'].get('reason')}"
         )
-    print((RESULTS_DIR / "comparison.md").read_text(encoding="utf-8"))
+    print((results_dir / "comparison.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

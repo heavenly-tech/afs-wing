@@ -27,8 +27,7 @@ def run_section_properties(
                 out.model_dump_json(indent=2) + "\n", encoding="utf-8"
             )
             return out
-        default_names = ("inner", "middle", "outer")
-        strip_name = default_names[idx] if idx < len(default_names) else f"spar_{idx}"
+        strip_name = f"strip_{idx}"
         strips.append(
             SectionStripOutput(
                 name=strip_name,

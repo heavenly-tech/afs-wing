@@ -16,19 +16,19 @@ Wing presets are YAML files validated by `afs_wing.schema.wing.WingConfig` (JSON
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `actuator` | Actuator |  |
-| `airfoil` | object |  |
-| `analysis` | Analysis |  |
-| `boundary` | object |  |
-| `control_surface` | ControlSurface |  |
-| `flow` | Flow |  |
-| `materials` | object |  |
-| `meta` | Meta |  |
-| `planform` | Planform |  |
-| `point_masses` | object |  |
-| `ribs` | object |  |
-| `skin` | Skin |  |
-| `spars` | object |  |
+| `meta` | Meta | Preset name, author, and short description (use `legacy` in description for thesis reproduction). |
+| `planform` | Planform | Semi-span, chord(s), sweep/dihedral/twist (latter three validated; beam pipeline supports uniform chord only until lofting). |
+| `airfoil` | list | Spanwise profile stations (`naca_code` or `coordinate_file`). |
+| `materials` | map | Named material cards (`E_pa`, `rho_kg_m3`, plus `G_pa` or `nu`). |
+| `spars` | list | Spanwise lumped beam segments (`prescribed_beam_section`) at `x_over_c`; must cover the semi-span without gaps or overlaps per chordwise line. |
+| `skin` | Skin | Skin thickness and material (validated; not consumed until geometric sections exist). |
+| `ribs` | list | Rib stations (validated; not consumed by the 1-D pipeline yet). |
+| `control_surface` | ControlSurface | Hinge line and chord fraction for downstream aero stages. |
+| `actuator` | Actuator | Point mass location for the control-surface actuator. |
+| `point_masses` | list | Extra concentrated masses on the beam mesh nodes. |
+| `boundary` | object | `clamped` or `root_springs` (transverse, bending-slope, torsion stiffness). |
+| `analysis` | Analysis | `n_modes`, `beam_n_elements`, `run_mystran`, and analysis knobs. |
+| `flow` | Flow | Flutter flow speed range (validated; unsteady stage consumes later). |
 
 ## Staleness check
 

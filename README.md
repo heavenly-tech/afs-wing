@@ -8,7 +8,7 @@ Implemented today: **modal analysis** (Rayleigh–Ritz, 1-D coupled beam FE, MYS
 
 | Case | Config | Modal | Aero / flutter | Control | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Bristol AFS cantilever wing | `wings/thesis.yaml` (PR **1b**) | **Implemented** | Planned | Planned | Inputs in [`common/thesis_data.py`](common/thesis_data.py) until YAML lands; thesis numbers are **rough references**, not ground truth |
+| Bristol AFS cantilever wing | [`wings/thesis.yaml`](wings/thesis.yaml) | **Implemented** | Planned | Planned | Legacy YAML preset reproducing committed modal results; thesis numbers are **rough references**, not ground truth |
 | Goland uniform wing | `wings/goland.yaml` (planned) | Planned | Planned | — | Benchmark Goland (1945) |
 | (add benchmarks) | `wings/*.yaml` | — | — | — | See [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 
@@ -119,7 +119,6 @@ Wing presets live under [`wings/*.yaml`](wings/). Copy [`wings/template.yaml`](w
 | Preset | Role |
 | --- | --- |
 | [`wings/thesis.yaml`](wings/thesis.yaml) | **Legacy** Bristol Appendix B lumped beam inputs ($\rho_A$ erroneous per thesis p.17–18); reproduces PR #1 modal results |
-| [`wings/fake_test.yaml`](wings/fake_test.yaml) | Synthetic regression wing (pytest / pipeline smoke) |
 
 ```bash
 make all WING=thesis    # build/<name>/ staged pipeline + Typst PDFs + drift checks

@@ -125,7 +125,7 @@
       "additionalProperties": false,
       "properties": {
         "beam_n_elements": {
-          "description": "1-D beam mesh element count (multiples of 3 recommended).",
+          "description": "1-D beam mesh element count (positive multiple of lumped section count).",
           "minimum": 3,
           "title": "Beam N Elements",
           "type": "integer"
@@ -559,22 +559,29 @@
           "title": "Type",
           "type": "string"
         },
-        "k_transverse_nm": {
-          "description": "Root translational spring along beam bending DOF (N/m).",
+        "k_bending_transverse_nm": {
+          "description": "Root translational spring along bending DOF w (N/m).",
           "exclusiveMinimum": 0.0,
-          "title": "K Transverse Nm",
+          "title": "K Bending Transverse Nm",
           "type": "number"
         },
-        "k_rotation_nm_rad": {
-          "description": "Root rotational spring about the torsion/bending axis (N\u00b7m/rad).",
+        "k_bending_slope_nm_rad": {
+          "description": "Root rotational spring on bending slope w' (N\u00b7m/rad).",
           "exclusiveMinimum": 0.0,
-          "title": "K Rotation Nm Rad",
+          "title": "K Bending Slope Nm Rad",
+          "type": "number"
+        },
+        "k_torsion_nm_rad": {
+          "description": "Root rotational spring on torsion DOF theta (N\u00b7m/rad).",
+          "exclusiveMinimum": 0.0,
+          "title": "K Torsion Nm Rad",
           "type": "number"
         }
       },
       "required": [
-        "k_transverse_nm",
-        "k_rotation_nm_rad"
+        "k_bending_transverse_nm",
+        "k_bending_slope_nm_rad",
+        "k_torsion_nm_rad"
       ],
       "title": "RootSpringBoundary",
       "type": "object"
@@ -583,8 +590,8 @@
       "additionalProperties": false,
       "properties": {
         "thickness_m": {
-          "description": "Skin thickness (m).",
-          "exclusiveMinimum": 0.0,
+          "description": "Skin thickness (m); 0 until lofting is implemented.",
+          "minimum": 0.0,
           "title": "Thickness M",
           "type": "number"
         },

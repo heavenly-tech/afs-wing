@@ -155,13 +155,29 @@ def build_rayleigh_ritz_matrices(
                     * _int_y_pow(y_powers[i] + y_powers[j], y0, y1, span_b)
                 )
 
+    def _add_pm(mass: float, x_m: float, y_m: float) -> None:
+        if mass <= 0.0:
+            return
+        xf_loc = None
+        for sec in sections:
+            if sec.y_start <= y_m <= sec.y_end:
+                xf_loc = sec.xf
+                break
+        if xf_loc is None:
+            raise ValueError(f"Point mass y={y_m} does not fall within any section")
+        xi_a = y_m / span_b
+        d_a = x_m - xf_loc
+        phi_a = np.array([xi_a**2, xi_a**3, xi_a * d_a, (xi_a**2) * d_a], dtype=float)
+        nonlocal M
+        M += mass * np.outer(phi_a, phi_a)
+
     if actuator_mass > 0.0:
         if actuator_xf is None:
             raise ValueError(f"Actuator y={actuator_y} does not fall within any section")
-        xi_a = actuator_y / span_b
-        d_a = actuator_x - actuator_xf
-        phi_a = np.array([xi_a**2, xi_a**3, xi_a * d_a, (xi_a**2) * d_a], dtype=float)
-        M += actuator_mass * np.outer(phi_a, phi_a)
+        _add_pm(actuator_mass, actuator_x, actuator_y)
+
+    for pm in wing_runtime.point_masses_or_default():
+        _add_pm(pm.mass_kg, pm.x_m, pm.y_m)
 
     # Enforce exact symmetry against floating-point noise
     M = 0.5 * (M + M.T)
@@ -205,9 +221,6 @@ def _classify_rr_modes(M: np.ndarray, K: np.ndarray, evals: np.ndarray, evecs: n
         else:
             character = "coupled"
 
-        order_counts[dominant] += 1
-        label = f"{ordinals[order_counts[dominant]]} {dominant}"
-
         modes.append(
             RayleighRitzMode(
                 mode_index=idx + 1,
@@ -218,10 +231,21 @@ def _classify_rr_modes(M: np.ndarray, K: np.ndarray, evals: np.ndarray, evecs: n
                 ke_bending_fraction=ke_frac,
                 dominant_type=dominant,
                 character=character,
-                mode_label=label,
+                mode_label="",
             )
         )
-    return tuple(modes)
+    import dataclasses
+
+    bending = sorted([m for m in modes if m.dominant_type == "bending"], key=lambda m: m.frequency_hz)
+    torsion = sorted([m for m in modes if m.dominant_type == "torsion"], key=lambda m: m.frequency_hz)
+    label_by_id: dict[int, str] = {}
+    for i, m in enumerate(bending, start=1):
+        label_by_id[id(m)] = f"{ordinals.get(i, f'{i}th')} bending"
+    for i, m in enumerate(torsion, start=1):
+        label_by_id[id(m)] = f"{ordinals.get(i, f'{i}th')} torsion"
+    return tuple(
+        dataclasses.replace(m, mode_label=label_by_id.get(id(m), f"mode_{m.mode_index}")) for m in modes
+    )
 
 
 def solve_rayleigh_ritz(M: np.ndarray, K: np.ndarray, source: str) -> RayleighRitzResult:
@@ -233,6 +257,10 @@ def solve_rayleigh_ritz(M: np.ndarray, K: np.ndarray, source: str) -> RayleighRi
 
 def solve_rayleigh_ritz_rebuilt() -> RayleighRitzResult:
     """Build M and K from thesis App. B parameters (p.23) and solve."""
+    if wing_runtime.boundary_type() != "clamped":
+        raise NotImplementedError(
+            "Rayleigh–Ritz uses clamped-root shape functions; root_springs are not yet supported in RR"
+        )
     M, K = build_rayleigh_ritz_matrices()
     return solve_rayleigh_ritz(M, K, source="rebuilt_from_app_b")
 
