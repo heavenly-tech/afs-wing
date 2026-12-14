@@ -254,20 +254,15 @@ def _resolve_rr_mode(
     rr_rebuilt: RayleighRitzResult,
     fe_consistent: BeamFEResult,
     label: str,
-) -> tuple[object, float | None]:
-    """Pick RR mode for *label* by name, falling back to best MAC vs beam FE."""
-    try:
-        return rr_rebuilt.mode_by_label(label), None
-    except KeyError:
-        y_grid = np.asarray(fe_consistent.y_nodes, dtype=float)
-        span_b = float(wing_runtime.geometry_or_default()["span_b"])
-        m_fe = fe_consistent.mode_by_label(label)
-        m_rr, mac = best_mac_rr_mode(
-            m_fe, rr_rebuilt.modes, y_grid=y_grid, span_b=span_b, label=label
-        )
-        if m_rr is None:
-            raise KeyError(f"No RR mode matched FE label {label!r}")
-        return m_rr, mac
+) -> tuple[object, float]:
+    """Pick RR mode for FE row *label* by shape MAC (labels alone fail under mass perturbations)."""
+    y_grid = np.asarray(fe_consistent.y_nodes, dtype=float)
+    span_b = float(wing_runtime.geometry_or_default()["span_b"])
+    m_fe = fe_consistent.mode_by_label(label)
+    m_rr, mac = best_mac_rr_mode(m_fe, rr_rebuilt.modes, y_grid=y_grid, span_b=span_b, label=label)
+    if m_rr is None:
+        raise KeyError(f"No RR mode matched FE label {label!r}")
+    return m_rr, mac
 
 
 def _build_comparison_rows(
@@ -336,9 +331,9 @@ def _build_comparison_rows(
                 if m_rr_reb
                 else None,
         }
-        if mac_rr is not None:
+        if m_rr_reb is not None:
             row["rr_fe_mac"] = mac_rr
-            row["rr_rebuilt_mode_label"] = m_rr_reb.mode_label if m_rr_reb else None
+            row["rr_rebuilt_mode_label"] = m_rr_reb.mode_label
         rows.append(row)
     return rows
 
@@ -810,11 +805,22 @@ def run_all() -> dict:
     legacy = wing_runtime.is_thesis_legacy()
 
     rr_rebuilt = solve_rayleigh_ritz_rebuilt()
-    rr_skipped_reason = (
-        "Rayleigh–Ritz uses clamped-root shape functions only; not supported with root_springs."
-        if rr_rebuilt is None
-        else None
-    )
+    extra_point_masses = wing_runtime.point_masses_or_default()
+    if rr_rebuilt is None:
+        rr_skipped_reason = (
+            "Rayleigh–Ritz uses clamped-root shape functions only; not supported with root_springs."
+        )
+        rr_for_comparison = None
+    elif extra_point_masses:
+        rr_skipped_reason = (
+            "Comparison table skips RR when wing config lists point_masses: masses are lumped "
+            "into the 4-DOF Rayleigh–Ritz M matrix, but MAC pairing against the full FE spectrum "
+            "is unreliable (use beam FE / MYSTRAN for ad-hoc point masses)."
+        )
+        rr_for_comparison = None
+    else:
+        rr_skipped_reason = None
+        rr_for_comparison = rr_rebuilt
     rr_printed = solve_rayleigh_ritz_printed() if legacy and rr_rebuilt is not None else None
     if legacy and rr_printed is not None and rr_rebuilt is not None:
         k_cmp = compare_matrices(rr_rebuilt.K, rr_printed.K, scale=1.0e4, decimals=4)
@@ -830,7 +836,11 @@ def run_all() -> dict:
         m11_breakdown = m33_breakdown = rho_a_scaling_diag = None
 
     fe_consistent = solve_beam_fe(n_elements=n_chosen, mass_formulation="consistent", n_modes=n_modes)
-    fe_lumped = solve_beam_fe(n_elements=n_chosen, mass_formulation="lumped", n_modes=n_modes)
+    if wing_runtime.boundary_type() == "root_springs":
+        # Full-system spring BCs are only implemented with consistent mass.
+        fe_lumped = fe_consistent
+    else:
+        fe_lumped = solve_beam_fe(n_elements=n_chosen, mass_formulation="lumped", n_modes=n_modes)
     if run_mystran:
         mystran_res = run_mystran_modal(work_dir=out_dir, n_elements=n_chosen, n_modes=n_modes)
     else:
@@ -849,7 +859,7 @@ def run_all() -> dict:
     uniform_val = _run_uniform_analytical_validation(n_elements=n_chosen)
     convergence = _run_mesh_convergence()
     comparison_rows = _build_comparison_rows(
-        rr_rebuilt=rr_rebuilt,
+        rr_rebuilt=rr_for_comparison,
         rr_printed=rr_printed,
         fe_consistent=fe_consistent,
         fe_lumped=fe_lumped,

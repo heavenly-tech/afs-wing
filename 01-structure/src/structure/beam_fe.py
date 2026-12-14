@@ -346,25 +346,44 @@ def assemble_beam_fe(
     }
 
 
-def _elastic_eigen_indices(evals: np.ndarray, n_modes: int) -> list[int]:
-    """Indices of elastic modes, dropping numerical near-rigid roots only."""
-    evals = np.asarray(evals, dtype=float)
-    if len(evals) == 0:
-        return []
-    # Absolute frequency floor (~0.05 Hz) — independent of spring stiffness scale.
-    lam_floor = (2.0 * math.pi * 0.05) ** 2
-    emax = float(np.max(evals)) if len(evals) else 0.0
-    rel_floor = 1.0e-12 * emax if emax > 0.0 else 0.0
-    threshold = max(lam_floor, rel_floor)
-    indices: list[int] = []
-    for k in range(len(evals)):
-        if float(evals[k]) > threshold:
-            indices.append(k)
-        if len(indices) >= n_modes:
-            break
-    if len(indices) < n_modes:
-        indices = list(range(min(n_modes, len(evals))))
-    return indices
+def _mode_vectors_svd(
+    K: np.ndarray,
+    M: np.ndarray,
+    evals: np.ndarray,
+    n_modes: int,
+) -> np.ndarray:
+    """Approximate eigenvectors when scipy eigh(K,M) eigenvalues disagree with eigvals_only."""
+    n = K.shape[0]
+    vecs = np.zeros((n, n_modes), dtype=float)
+    for k in range(n_modes):
+        lam = float(evals[k])
+        _, _, vh = np.linalg.svd(K - lam * M, full_matrices=False)
+        v = vh[-1].astype(float, copy=False)
+        m_norm = float(v @ M @ v)
+        if m_norm > 0.0:
+            v /= math.sqrt(m_norm)
+        vecs[:, k] = v
+    return vecs
+
+
+def _generalized_eigh(
+    K: np.ndarray,
+    M: np.ndarray,
+    n_modes: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Solve K v = λ M v; use eigvals_only when full eigh misorders stiff root-spring modes."""
+    evals_ref = eigh(K.copy(), M.copy(), eigvals_only=True, check_finite=False)
+    n_avail = min(n_modes, len(evals_ref))
+    evals_try, vecs = eigh(K.copy(), M.copy(), check_finite=False)
+    # scipy≥1.11 can return a bogus full spectrum when ‖K‖/‖M‖ is extreme (root_spring case).
+    if not np.allclose(
+        evals_ref[:n_avail],
+        evals_try[:n_avail],
+        rtol=1e-4,
+        atol=max(1e-6, 1e-4 * float(evals_ref[0])),
+    ):
+        return evals_ref, _mode_vectors_svd(K, M, evals_ref, n_avail)
+    return evals_ref, vecs[:, :n_avail]
 
 
 def _solve_clamped_system(
@@ -389,37 +408,23 @@ def _solve_clamped_system(
     if not clamped and springs is None:
         raise ValueError("root_springs boundary requires spring stiffness values")
 
-    if ndof > 3:
-        wing_diag = np.diag(K[3:ndof, 3:ndof])
-        wing_k_scale = float(np.median(wing_diag[wing_diag > 0.0]))
-    else:
-        wing_k_scale = float(np.max(np.diag(K)))
-    root_spring_nm = None
-    if not clamped and springs is not None:
-        root_spring_nm = [
-            float(springs.k_bending_transverse_nm),
-            float(springs.k_bending_slope_nm_rad),
-            float(springs.k_torsion_nm_rad),
-        ]
+    # Root DOFs per node: 0 = w (bending translation), 1 = w' (slope), 2 = theta (torsion).
+    use_full_system_springs = not clamped and springs is not None
     if clamped:
         free = np.arange(3, ndof)
-    elif root_spring_nm is not None:
-        free_parts: list[int] = []
-        for j, k_s in enumerate(root_spring_nm):
-            if k_s >= 100.0 * wing_k_scale:
-                continue
-            K[j, j] += k_s
-            free_parts.append(j)
-        free_parts.extend(range(3, ndof))
-        free = np.array(free_parts, dtype=int)
+    elif use_full_system_springs:
+        K[0, 0] += float(springs.k_bending_transverse_nm)
+        K[1, 1] += float(springs.k_bending_slope_nm_rad)
+        K[2, 2] += float(springs.k_torsion_nm_rad)
+        free = np.arange(0, ndof)
     else:  # pragma: no cover
         free = np.arange(3, ndof)
-
-    use_ground_springs = root_spring_nm is not None and any(f < 3 for f in free)
 
     K_f = K[np.ix_(free, free)]
     M_f = M[np.ix_(free, free)]
 
+    if use_full_system_springs and mass_formulation != "consistent":
+        raise ValueError("root_springs require consistent mass formulation on the full system")
     if mass_formulation == "lumped":
         # Guyan static condensation of massless bending-slope DOFs (w')
         keep = np.array([i for i in range(len(free)) if (free[i] % 3) != 1], dtype=int)
@@ -442,15 +447,13 @@ def _solve_clamped_system(
             v_free[drop] = vd
             full_vecs[free, k] = v_free
     else:
-        evals, vecs_free = eigh(K_f, M_f)
-        if use_ground_springs:
-            mode_indices = _elastic_eigen_indices(evals, n_modes)
-            n_avail = min(n_modes, len(mode_indices))
+        if use_full_system_springs:
+            evals, vecs_free = _generalized_eigh(K, M, n_modes)
+            n_avail = min(n_modes, len(evals))
             full_vecs = np.zeros((ndof, n_avail), dtype=float)
-            for j in range(n_avail):
-                full_vecs[free, j] = vecs_free[:, mode_indices[j]]
-            evals = np.array([evals[mode_indices[j]] for j in range(n_avail)], dtype=float)
+            full_vecs[:, :n_avail] = vecs_free[:, :n_avail]
         else:
+            evals, vecs_free = eigh(K_f, M_f)
             n_avail = min(n_modes, len(evals))
             full_vecs = np.zeros((ndof, n_avail), dtype=float)
             full_vecs[free, :] = vecs_free[:, :n_avail]

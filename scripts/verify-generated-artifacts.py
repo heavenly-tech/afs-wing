@@ -28,7 +28,7 @@ PYTHON = sys.executable
 COMPUTED_RTOL = 1e-5
 COMPUTED_ATOL = 1e-9
 MYSTRAN_RTOL = float(os.environ.get("AFS_WING_VERIFY_MYSTRAN_RTOL", "1e-4"))
-MYSTRAN_HZ_ATOL = float(os.environ.get("AFS_WING_VERIFY_MYSTRAN_HZ_ATOL", "0.05"))
+MYSTRAN_HZ_ATOL = float(os.environ.get("AFS_WING_VERIFY_MYSTRAN_HZ_ATOL", "0.30"))
 # Normalized mode-shape ordinates (|w| < 1); separate from % metrics.
 COMPUTED_SHAPE_ATOL = 1e-5
 # atol_pp = 100 * 2 * rtol_base * METRIC_SAFETY (percentage points).

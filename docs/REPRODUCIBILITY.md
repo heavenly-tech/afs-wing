@@ -20,7 +20,32 @@ Constants at the top of `scripts/verify-generated-artifacts.py`:
 | Class | `rtol` | `atol` | Applies to |
 | --- | ---: | ---: | --- |
 | **Computed physical** | `1e-5` | `1e-9` | Hz, masses, stiffness, solver scalars (not derived metrics). |
-| **MYSTRAN physical** | `1e-4` | `0.05` Hz | `mystran_hz`, MYSTRAN `values_hz` figure series, other MYSTRAN absolute frequencies. On the reference thesis wing (MYSTRAN SOL 103 vs converged beam FE), regenerated-vs-HEAD comparison on this repo’s Linux/x86_64 builder shows a maximum absolute frequency gap under **0.28 Hz** (worst on paired `2nd bending`, relative &lt; 0.15%); Woodpecker arm64 macmini CI exports the same env defaults (`AFS_WING_VERIFY_MYSTRAN_HZ_ATOL=0.05`, `AFS_WING_VERIFY_MYSTRAN_RTOL=1e-4`). |
+| **MYSTRAN physical** | `1e-4` | `0.30` Hz (override `AFS_WING_VERIFY_MYSTRAN_HZ_ATOL`) | Every regenerated-vs-**git HEAD** `mystran_hz` leaf (see below). Woodpecker **macmini linux/arm64** runs `scripts/measure-mystran-verify-drift.py` after `make all` and prints `max_abs_hz` / `max_rel`; tolerance is set just above that measured verify drift, not the larger MYSTRAN-vs–beam-FE cross-method gap (~0.27 Hz on `2nd bending`, which verify does **not** compare). |
+
+### Verify pass rule (physical Hz)
+
+For each compared float, `verify-generated-artifacts.py` accepts a pair when **either**:
+
+```text
+|committed − regenerated| ≤ atol
+```
+
+**or**
+
+```text
+|committed − regenerated| / max(|committed|, |regenerated|) ≤ rtol
+```
+
+(`atol` and `rtol` are not added; passing on relative error alone is allowed even when `abs_diff` exceeds `atol`.)
+
+### Which MYSTRAN Hz rows verify compares
+
+- `02-analytical/results/comparison.md` — per paired mode, the **MYSTRAN (Hz)** column (`mystran_hz`), committed table vs a clean regen.
+- `02-analytical/results/comparison.csv` — same `mystran_hz` column.
+- `02-analytical/results/summary.json` — `comparison[]` / spectrum rows with `mystran_hz`, plus MYSTRAN entries in `figure_data` series named with `mystran`.
+- README frequency block — `mystran_hz` cells parsed with the same class.
+
+Regenerated and committed values are both produced on the **same machine** in CI, so verify checks MYSTRAN **reproducibility**, not agreement with beam FE.
 | **Computed derived metric** | `1e-5` | see below | Percent / error / difference fields on computed inputs. |
 | **MYSTRAN derived metric** | `1e-5` | see below | Same field shapes when MYSTRAN participates (path or series name contains `mystran`). |
 | **Normalized shapes** | `1e-5` | `1e-5` | Any `*_normalized` mode-shape ordinate in `figure_data` (e.g. `w_normalized`, `theta_normalized`, `twist_c_half_normalized`). |

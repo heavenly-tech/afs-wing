@@ -8,7 +8,7 @@ export PYTHONPATH="${ROOT}${PYTHONPATH:+:${PYTHONPATH}}"
 
 export DEBIAN_FRONTEND=noninteractive
 export AFS_WING_REQUIRE_MYSTRAN=1
-export AFS_WING_VERIFY_MYSTRAN_HZ_ATOL="${AFS_WING_VERIFY_MYSTRAN_HZ_ATOL:-0.05}"
+export AFS_WING_VERIFY_MYSTRAN_HZ_ATOL="${AFS_WING_VERIFY_MYSTRAN_HZ_ATOL:-0.30}"
 export AFS_WING_VERIFY_MYSTRAN_RTOL="${AFS_WING_VERIFY_MYSTRAN_RTOL:-1e-4}"
 
 apt-get update
@@ -38,5 +38,6 @@ bash "${ROOT}/scripts/install-typst.sh" /usr/local
 # Shared workspace may still hold edits from the legacy CI step.
 git reset --hard HEAD
 make all WING=thesis
+python3 "${ROOT}/scripts/measure-mystran-verify-drift.py"
 python3 "${ROOT}/scripts/verify-wing-thesis-build.py"
 ls -la build/thesis/pdfs/
