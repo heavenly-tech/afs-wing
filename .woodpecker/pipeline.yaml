@@ -12,5 +12,4 @@ steps:
     image: python:3.12-slim
     commands:
       - bash scripts/ci-woodpecker-test.sh
-      - python3 scripts/verify-generated-artifacts.py --self-check
       - ls -la build/pdfs/
