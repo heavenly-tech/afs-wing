@@ -21,9 +21,11 @@ All **model outputs** shown in README tables, Typst reports, and committed `resu
 | README `<!-- results:frequency-table:* -->` block | **Exact** match to `headline_table()` applied to `comparison.md`. |
 | `*/results/targets.json` (stages 03–06) | **Exact** JSON match (deterministic export from `thesis_data` + geometry-derived constants). |
 | `01-structure/results/structure_summary.json` | Same numeric rules as `summary.json` slice. |
-| MYSTRAN frequency fields (any path containing `mystran`) | **Relative tolerance `1e-5`** (platform/build sensitivity). |
+| MYSTRAN-related fields (path or column name contains `mystran`) | **`MYSTRAN_RTOL=1e-5`** plus an absolute floor: **`MYSTRAN_PCT_ATOL=1e-4`** (percentage points) on `*_pct` / `mystran_vs_fe_*` / `diff_mystran_*`; **`MYSTRAN_HZ_ATOL=1e-6` Hz** on `mystran_hz` and MYSTRAN `values_hz` figure series. |
+| Normalized mode-shape samples (`w_normalized`, `theta_normalized` in `figure_data`) | **`COMPUTED_RTOL=1e-6`**, **`COMPUTED_SHAPE_ATOL=1e-4`**. |
+| Other computed numerics | **`COMPUTED_RTOL=1e-6`**, **`COMPUTED_ATOL=1e-9`**. |
 
-Constants are defined at the top of `scripts/verify-generated-artifacts.py` (`COMPUTED_RTOL`, `COMPUTED_ATOL`, `MYSTRAN_RTOL`).
+Constants are defined at the top of `scripts/verify-generated-artifacts.py`. Run `python3 scripts/verify-generated-artifacts.py --audit-tolerances` for every committed leaf with `|value| < 1e-3` and its tolerance class.
 
 ## Local workflow
 

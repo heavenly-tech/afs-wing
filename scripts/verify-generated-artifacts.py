@@ -28,8 +28,14 @@ PYTHON = sys.executable
 # Absolute floor avoids flapping on tiny percentages (e.g. MYSTRAN vs beam FE).
 COMPUTED_RTOL = 1e-6
 COMPUTED_ATOL = 1e-9
-# MYSTRAN SOL 103 frequencies may differ slightly across platforms/builds.
+# MYSTRAN SOL 103: cross-platform solver noise (arm64 vs amd64).
 MYSTRAN_RTOL = 1e-5
+# Absolute floor on MYSTRAN-vs-FE % deltas near zero (percentage points).
+MYSTRAN_PCT_ATOL = 1e-4
+# Absolute floor on MYSTRAN SOL 103 frequencies (Hz).
+MYSTRAN_HZ_ATOL = 1e-6
+# Normalized mode-shape components can be near zero on the mesh.
+COMPUTED_SHAPE_ATOL = 1e-4
 
 README_START = "<!-- results:frequency-table:start -->"
 README_END = "<!-- results:frequency-table:end -->"
@@ -88,18 +94,44 @@ def _is_thesis_constant_key(key_path: str) -> bool:
     return False
 
 
-def _compare_float(a: float, b: float, *, key_path: str) -> None:
+def _numeric_tolerances(key_path: str, *, hz_series_name: str | None = None) -> tuple[float, float, str]:
+    """Return (rtol, atol, class label) for a numeric artifact field."""
+    if _is_thesis_constant_key(key_path):
+        return (0.0, 0.0, "thesis_exact")
     low = key_path.lower()
-    if "mystran" in low or ("figure_data/" in low and "values_hz" in low):
-        rtol = MYSTRAN_RTOL
-        atol = 0.0
-    else:
-        rtol = COMPUTED_RTOL
-        atol = COMPUTED_ATOL
+    leaf = _leaf_field(key_path).lower()
+    if hz_series_name and "mystran" in hz_series_name.lower():
+        return (MYSTRAN_RTOL, MYSTRAN_HZ_ATOL, "mystran_hz_series")
+    if "mystran" in low:
+        if leaf.endswith("_pct") or "vs_fe" in leaf or leaf.startswith("diff_mystran"):
+            return (MYSTRAN_RTOL, MYSTRAN_PCT_ATOL, "mystran_pct")
+        if leaf.endswith("_hz") or leaf == "mystran_hz":
+            return (MYSTRAN_RTOL, MYSTRAN_HZ_ATOL, "mystran_hz")
+        return (MYSTRAN_RTOL, MYSTRAN_PCT_ATOL, "mystran_other")
+    if "w_normalized" in low or "theta_normalized" in low:
+        return (COMPUTED_RTOL, COMPUTED_SHAPE_ATOL, "computed_shape")
+    return (COMPUTED_RTOL, COMPUTED_ATOL, "computed")
+
+
+def tolerance_label_for_audit(key_path: str, value: float, *, hz_series_name: str | None = None) -> str:
+    _rtol, _atol, label = _numeric_tolerances(key_path, hz_series_name=hz_series_name)
+    if label == "thesis_exact":
+        return "thesis_exact"
+    return f"{label}(rtol={_rtol:g}, atol={_atol:g})"
+
+
+def _compare_float(
+    a: float,
+    b: float,
+    *,
+    key_path: str,
+    hz_series_name: str | None = None,
+) -> None:
     if _is_thesis_constant_key(key_path):
         if a != b:
             raise AssertionError(f"thesis constant mismatch at {key_path}: {a} vs {b}")
         return
+    rtol, atol, _ = _numeric_tolerances(key_path, hz_series_name=hz_series_name)
     if a == b:
         return
     if abs(a - b) <= atol:
@@ -111,23 +143,31 @@ def _compare_float(a: float, b: float, *, key_path: str) -> None:
         )
 
 
-def _compare_json(a: Any, b: Any, path: str = "$") -> None:
+def _compare_json(
+    a: Any,
+    b: Any,
+    path: str = "$",
+    *,
+    hz_series_name: str | None = None,
+) -> None:
     if type(a) is not type(b):
         raise AssertionError(f"type mismatch at {path}: {type(a).__name__} vs {type(b).__name__}")
     if isinstance(a, dict):
         if set(a) != set(b):
             raise AssertionError(f"dict keys mismatch at {path}: {sorted(a)} vs {sorted(b)}")
+        series = a.get("name") if isinstance(a.get("name"), str) else hz_series_name
         for k in a:
-            _compare_json(a[k], b[k], f"{path}.{k}")
+            child_series = series if k == "values_hz" else hz_series_name
+            _compare_json(a[k], b[k], f"{path}.{k}", hz_series_name=child_series)
         return
     if isinstance(a, list):
         if len(a) != len(b):
             raise AssertionError(f"list length mismatch at {path}: {len(a)} vs {len(b)}")
         for i, (x, y) in enumerate(zip(a, b)):
-            _compare_json(x, y, f"{path}[{i}]")
+            _compare_json(x, y, f"{path}[{i}]", hz_series_name=hz_series_name)
         return
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-        _compare_float(float(a), float(b), key_path=path)
+        _compare_float(float(a), float(b), key_path=path, hz_series_name=hz_series_name)
         return
     if a != b:
         raise AssertionError(f"value mismatch at {path}: {a!r} vs {b!r}")
@@ -291,6 +331,46 @@ def _run_regeneration(tmp: Path) -> None:
         subprocess.run([PYTHON, f"{rel}/targets.py"], cwd=ROOT, env=env, check=True)
 
 
+def _walk_numeric_leaves(obj: Any, path: str = "$"):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            yield from _walk_numeric_leaves(v, f"{path}.{k}")
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            yield from _walk_numeric_leaves(v, f"{path}[{i}]")
+    elif isinstance(obj, (int, float)) and not isinstance(obj, bool):
+        yield path, float(obj)
+
+
+def audit_near_zero_tolerances() -> list[str]:
+    """List committed JSON leaves with |value| < 1e-3 and their verify tolerance class."""
+    lines: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    files: list[Path] = []
+    for pat in (
+        "02-analytical/results/**/*.json",
+        "01-structure/results/**/*.json",
+        "03-aero/results/*.json",
+        "04-flutter/results/*.json",
+        "05-control/results/*.json",
+        "06-actuator/results/*.json",
+    ):
+        files.extend(ROOT.glob(pat))
+    for path in sorted({p.resolve() for p in files if p.is_file()}):
+        rel = path.relative_to(ROOT).as_posix()
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for json_path, val in _walk_numeric_leaves(data):
+            if val == 0.0 or abs(val) >= 1e-3:
+                continue
+            key = (rel, json_path)
+            if key in seen:
+                continue
+            seen.add(key)
+            label = tolerance_label_for_audit(json_path, val)
+            lines.append(f"| {val:.4e} | `{rel}` | `{json_path}` | {label} |")
+    return lines
+
+
 def main() -> None:
     """Regenerate into a temp tree and compare to the last committed (git HEAD) artifacts.
 
@@ -363,9 +443,18 @@ def main() -> None:
     print(
         f"verify-generated-artifacts: OK "
         f"(COMPUTED_RTOL={COMPUTED_RTOL}, COMPUTED_ATOL={COMPUTED_ATOL}, "
-        f"MYSTRAN_RTOL={MYSTRAN_RTOL}, baseline=git HEAD, figures via figure_data/*.json)"
+        f"MYSTRAN_RTOL={MYSTRAN_RTOL}, MYSTRAN_PCT_ATOL={MYSTRAN_PCT_ATOL}, "
+        f"MYSTRAN_HZ_ATOL={MYSTRAN_HZ_ATOL}, baseline=git HEAD, figures via figure_data/*.json)"
     )
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "--audit-tolerances":
+        rows = audit_near_zero_tolerances()
+        print(f"Numeric leaves with |value| < 1e-3 in committed results/ ({len(rows)} unique paths):\n")
+        print("| value | file | json path | tolerance |")
+        print("| --- | --- | --- | --- |")
+        for row in rows:
+            print(row)
+        sys.exit(0)
     main()
