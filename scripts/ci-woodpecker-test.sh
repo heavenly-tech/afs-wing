@@ -32,5 +32,7 @@ bash "${ROOT}/scripts/install-typst.sh" /usr/local
 
 make all
 python3 "${ROOT}/scripts/verify-generated-artifacts.py" --self-check
+# Legacy make results may touch README; WING=thesis runs pytest git-clean.
+git checkout -- README.md 2>/dev/null || true
 make all WING=thesis
 python3 "${ROOT}/scripts/verify-wing-thesis-build.py"

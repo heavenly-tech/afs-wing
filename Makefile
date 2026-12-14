@@ -47,7 +47,8 @@ wing-pdfs-staged:
 	@test -f $(WING_STAGE_ROOT)/results/summary.json || (echo "run wing-pipeline first"; exit 1)
 	mkdir -p build/$(WING)/pdfs
 	cp -f 02-analytical/report.typ $(WING_STAGE_ROOT)/report.typ
-	ln -sfn ../../../common $(WING_STAGE_ROOT)/common
+	rm -rf $(WING_STAGE_ROOT)/common
+	cp -a common $(WING_STAGE_ROOT)/common
 	$(TYPST) compile --root $(WING_STAGE_ROOT) --input build_date=$(BUILD_DATE) \
 		$(WING_STAGE_ROOT)/report.typ build/$(WING)/pdfs/02-analytical.pdf
 
