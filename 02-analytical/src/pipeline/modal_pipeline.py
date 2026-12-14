@@ -19,7 +19,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from common import wing_runtime
-from common.mode_labeling import MAC_PAIR_MIN, best_mac_rr_mode, select_paired_mode_labels
+from common.mode_labeling import (
+    MAC_PAIR_MIN,
+    PairedModeSlot,
+    best_mac_rr_mode,
+    select_paired_mode_labels,
+    select_paired_mode_slots,
+)
 from common.output_paths import analytical_output_paths
 from common.thesis_data import (
     PRINTED_MATRICES,
@@ -64,10 +70,16 @@ CHOSEN_N_ELEMENTS = 96
 # 1st torsion < 1st bending < 2nd torsion < 2nd bending; thesis Table 5, p.13, lists
 # the same eigenvalues with often-swapped "possible ..." wording).
 def _paired_mode_specs(fe_res: BeamFEResult) -> tuple[tuple[str, str], ...]:
-    labels = select_paired_mode_labels(fe_res.modes)
-    if not labels:
-        raise RuntimeError("no labelled bending/torsion modes available for comparison pairing")
-    return tuple((lbl, lbl.replace(" ", "_")) for lbl in labels)
+    slots = select_paired_mode_slots(fe_res.modes)
+    if not slots:
+        raise RuntimeError("no comparison slots resolved for paired modes")
+    return tuple((s.slot, s.slot.replace(" ", "_")) for s in slots)
+
+
+def _comparison_mode_cell(slot: PairedModeSlot) -> str:
+    if slot.status == "identified":
+        return slot.slot
+    return "not identifiable (coupled)"
 
 
 def _pct_diff(value: float | None, ref: float | None) -> float | None:
@@ -159,8 +171,12 @@ def _run_mesh_convergence() -> dict:
         n_chosen = wing_runtime.chosen_beam_n_elements()
         n_modes_conv = wing_runtime.chosen_n_modes()
         res = solve_beam_fe(n_elements=n_chosen, mass_formulation="consistent", n_modes=n_modes_conv)
-        specs = _paired_mode_specs(res)
-        paired = {label: float(res.mode_by_label(label).frequency_hz) for label, _ in specs}
+        slots = select_paired_mode_slots(res.modes)
+        paired = {
+            s.slot: float(res.mode_by_label(s.mode_label).frequency_hz)
+            for s in slots
+            if s.status == "identified" and s.mode_label
+        }
         return {
             "meshes": [n_chosen],
             "chosen_n_elements": n_chosen,
@@ -190,7 +206,12 @@ def _run_mesh_convergence() -> dict:
         res = solve_beam_fe(n_elements=n_el, mass_formulation="consistent", n_modes=n_modes_conv)
         if paired_specs is None:
             paired_specs = _paired_mode_specs(res)
-        paired = {label: float(res.mode_by_label(label).frequency_hz) for label, _ in paired_specs}
+        slots_here = select_paired_mode_slots(res.modes)
+        paired = {
+            s.slot: float(res.mode_by_label(s.mode_label).frequency_hz)
+            for s in slots_here
+            if s.status == "identified" and s.mode_label
+        }
         records.append(
             {
                 "n_elements": n_el,
@@ -297,20 +318,60 @@ def _build_comparison_rows(
         else {}
     )
     rows: list[dict] = []
-    for label, _fe_key in _paired_mode_specs(fe_consistent):
+    for slot in select_paired_mode_slots(fe_consistent.modes):
+        label = slot.mode_label
         mac_rr: float | None = None
+        if slot.status != "identified" or label is None:
+            rows.append(
+                {
+                    "mode_description": _comparison_mode_cell(slot),
+                    "comparison_slot": slot.slot,
+                    "pairing_status": slot.status,
+                    "pairing_reason": slot.reason,
+                    "rr_rebuilt_hz": None,
+                    "rr_rebuilt_mode_index": None,
+                    "rr_rebuilt_se_bending_pct": None,
+                    "rr_printed_hz": None,
+                    "rr_printed_mode_index": None,
+                    "rr_printed_se_bending_pct": None,
+                    "beam_fe_hz": None,
+                    "beam_fe_mode_index": None,
+                    "beam_fe_lumped_hz": None,
+                    "beam_fe_ke_bending_pct": None,
+                    "beam_fe_se_bending_pct": None,
+                    "mystran_hz": None,
+                    "mystran_mode_index": None,
+                    "thesis_analytical_hz": None,
+                    "thesis_analytical_comment": "",
+                    "diff_rr_printed_vs_thesis_ana_pct": None,
+                    "diff_rr_rebuilt_vs_thesis_ana_pct": None,
+                    "diff_mystran_vs_beam_fe_lumped_pct": None,
+                    "diff_mystran_vs_beam_fe_consistent_pct": None,
+                    "rr_rebuilt_ge_beam_fe": None,
+                }
+            )
+            continue
+
         if rr_rebuilt is None:
             m_rr_reb = None
         else:
-            m_rr_reb, mac_rr = _resolve_rr_mode(rr_rebuilt, fe_consistent, label)
+            try:
+                m_rr_reb, mac_rr = _resolve_rr_mode(rr_rebuilt, fe_consistent, label)
+            except (KeyError, ValueError):
+                m_rr_reb = None
+                mac_rr = None
         m_rr_prt = rr_printed.mode_by_label(label) if rr_printed is not None else None
         m_fe_con = fe_consistent.mode_by_label(label)
         m_fe_lmp = fe_lumped.mode_by_label(label)
 
         if mystran_res.status == "ok":
-            m_mys = mystran_res.mode_by_label(label)
-            mys_hz: float | None = float(m_mys.frequency_hz)
-            mys_mode_idx: int | None = int(m_mys.mode_index)
+            try:
+                m_mys = mystran_res.mode_by_label(label)
+                mys_hz = float(m_mys.frequency_hz)
+                mys_mode_idx = int(m_mys.mode_index)
+            except KeyError:
+                mys_hz = None
+                mys_mode_idx = None
         else:
             mys_hz = None
             mys_mode_idx = None
@@ -318,7 +379,7 @@ def _build_comparison_rows(
         t_ana = thesis_ana_by_rr_idx.get(m_rr_prt.mode_index) if m_rr_prt is not None else None
 
         row = {
-                "mode_description": label,
+                "mode_description": _comparison_mode_cell(slot),
                 "rr_rebuilt_hz": float(m_rr_reb.frequency_hz) if m_rr_reb else None,
                 "rr_rebuilt_mode_index": int(m_rr_reb.mode_index) if m_rr_reb else None,
                 "rr_rebuilt_se_bending_pct": float(100.0 * m_rr_reb.se_bending_fraction)
@@ -351,6 +412,10 @@ def _build_comparison_rows(
         if m_rr_reb is not None:
             row["rr_fe_mac"] = mac_rr
             row["rr_rebuilt_mode_label"] = m_rr_reb.mode_label
+        if slot.status != "identified":
+            row["comparison_slot"] = slot.slot
+            row["pairing_status"] = slot.status
+            row["pairing_reason"] = slot.reason
         rows.append(row)
     return rows
 
@@ -392,10 +457,13 @@ def _write_comparison_csv(rows: list[dict], path: Path) -> None:
         writer = csv.DictWriter(fh, fieldnames=fieldnames)
         writer.writeheader()
         for r in rows:
+            mode_cell = r["mode_description"]
+            if r.get("pairing_status") == "not_identifiable" and r.get("comparison_slot"):
+                mode_cell = f"{r['comparison_slot']}: not identifiable (coupled)"
             if _comparison_includes_thesis(rows):
                 writer.writerow(
                     {
-                        "mode": r["mode_description"],
+                        "mode": mode_cell,
                         "rr_baseline_hz": r["rr_rebuilt_hz"],
                         "beam_fe_converged_hz": r["beam_fe_hz"],
                         "mystran_hz": r["mystran_hz"],
@@ -409,7 +477,7 @@ def _write_comparison_csv(rows: list[dict], path: Path) -> None:
             else:
                 writer.writerow(
                     {
-                        "mode": r["mode_description"],
+                        "mode": mode_cell,
                         "rr_baseline_hz": r["rr_rebuilt_hz"],
                         "beam_fe_converged_hz": r["beam_fe_hz"],
                         "mystran_hz": r["mystran_hz"],
@@ -438,13 +506,18 @@ def _write_comparison_md(rows: list[dict], path: Path) -> None:
         "| " + " | ".join(aligns) + " |",
     ]
     for r in rows:
+        mode_cell = r["mode_description"]
+        if r.get("pairing_status") == "not_identifiable" and r.get("comparison_slot"):
+            mode_cell = f"{r['comparison_slot']}: not identifiable (coupled)"
         if legacy:
-            t_ana_cell = (
-                f"{r['thesis_analytical_hz']:.1f} — thesis Table 5 caption: "
-                f"\"{r['thesis_analytical_comment']}\" (not energy-based mode ID)"
-            )
+            t_ana_cell = "—"
+            if r.get("thesis_analytical_hz") is not None:
+                t_ana_cell = (
+                    f"{r['thesis_analytical_hz']:.1f} — thesis Table 5 caption: "
+                    f"\"{r['thesis_analytical_comment']}\" (not energy-based mode ID)"
+                )
             vals = [
-                r["mode_description"],
+                mode_cell,
                 _fmt_md(r["rr_rebuilt_hz"], 2),
                 _fmt_md(r["beam_fe_hz"], 2),
                 _fmt_md(r["mystran_hz"], 2),
@@ -455,13 +528,23 @@ def _write_comparison_md(rows: list[dict], path: Path) -> None:
             ]
         else:
             vals = [
-                r["mode_description"],
+                mode_cell,
                 _fmt_md(r["rr_rebuilt_hz"], 2),
                 _fmt_md(r["beam_fe_hz"], 2),
                 _fmt_md(r["mystran_hz"], 2),
             ]
         lines.append("| " + " | ".join(vals) + " |")
     lines.append("")
+    unpaired = [
+        r
+        for r in rows
+        if r.get("pairing_status") == "not_identifiable" and r.get("pairing_reason")
+    ]
+    if unpaired:
+        lines.append("**Unpaired modes (strong coupling):**")
+        for r in unpaired:
+            lines.append(f"- {r['comparison_slot']}: {r['pairing_reason']}")
+        lines.append("")
     if legacy:
         lines.append(_comparison_note(rows))
         lines.extend(_thesis_nastran_reference_md_lines())
@@ -509,9 +592,13 @@ def _thesis_nastran_reference_payload() -> dict:
 
 def _comparison_note(rows: list[dict]) -> str:
     """Footer note for comparison.md; example Hz values come from the generated rows."""
-    if len(rows) < 2:
-        raise ValueError("comparison note needs at least two rows")
-    r0, r1 = rows[0], rows[1]
+    identified = [r for r in rows if r.get("pairing_status", "identified") == "identified"]
+    if len(identified) < 2:
+        return (
+            "Note: `RR baseline` (Rayleigh–Ritz rebuilt from Appendix B, p.23) is the structural "
+            "baseline, with `Beam FE converged` and `MYSTRAN` as cross-checks."
+        )
+    r0, r1 = identified[0], identified[1]
     ex = (
         f"(e.g. {r0['thesis_analytical_hz']:.1f} Hz called {r0['thesis_analytical_comment']} "
         f"is paired here with {r0['mode_description']}; "
@@ -543,8 +630,18 @@ def _plot_mode_shapes_fe(fe_res: BeamFEResult, out_path: Path) -> None:
     y = fe_res.y_nodes
     c_half = 0.5 * wing_runtime.geometry_or_default()["chord_c"]
 
-    ordered_labels = select_paired_mode_labels(fe_res.modes)
-    for ax, label in zip(axes.flat, ordered_labels):
+    plot_slots = select_paired_mode_slots(fe_res.modes)
+    identified = [
+        s.mode_label for s in plot_slots if s.status == "identified" and s.mode_label
+    ]
+    if not identified:
+        for ax in axes.flat:
+            ax.set_visible(False)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(out_path, dpi=160)
+        plt.close(fig)
+        return
+    for ax, label in zip(axes.flat, identified):
         try:
             m = fe_res.mode_by_label(label)
         except KeyError:
@@ -587,7 +684,7 @@ def _plot_mode_shapes_fe(fe_res: BeamFEResult, out_path: Path) -> None:
         fontsize=10.5,
     )
     series = {}
-    for label in ordered_labels:
+    for label in identified:
         m = fe_res.mode_by_label(label)
         tip_scale = max(
             float(np.max(np.abs(m.w))),
@@ -741,6 +838,16 @@ def _plot_mesh_convergence(conv: dict, out_path: Path) -> None:
 
 def _plot_method_comparison(rows: list[dict], out_path: Path) -> None:
     """Grouped bar chart comparing natural frequencies across all methods."""
+    rows = [r for r in rows if r.get("beam_fe_hz") is not None]
+    if not rows:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        fig, ax = plt.subplots(figsize=(9.6, 4.5), constrained_layout=True)
+        ax.set_axis_off()
+        ax.set_title("Modal frequency comparison (no KE-identified paired modes to plot)")
+        fig.savefig(out_path, dpi=200)
+        plt.close(fig)
+        return
+
     fig, ax = plt.subplots(figsize=(9.6, 4.5), constrained_layout=True)
 
     labels = [r["mode_description"] for r in rows]

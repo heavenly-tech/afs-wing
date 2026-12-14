@@ -10,7 +10,7 @@ from afs_wing.loaders import load_wing_config
 from afs_wing.pipeline.stages.section_properties import run_section_properties
 from afs_wing.schema.wing import PointMass, WingConfig
 from common import wing_runtime
-from common.mode_labeling import best_mac_rr_mode, select_paired_mode_labels
+from common.mode_labeling import best_mac_rr_mode, select_paired_mode_labels, select_paired_mode_slots
 from pipeline.modal_pipeline import _paired_mode_specs
 from analytical.rayleigh_ritz import solve_rayleigh_ritz_rebuilt
 from structure.beam_fe import solve_beam_fe
@@ -92,8 +92,9 @@ def test_tip_mass_nm40_labels_no_keyerror() -> None:
     res = _fe(40)
     labels = {m.mode_label for m in res.modes}
     assert any("bending" in lbl for lbl in labels)
-    for label, _ in _paired_mode_specs(res):
-        res.mode_by_label(label)
+    for slot in select_paired_mode_slots(res.modes):
+        if slot.status == "identified" and slot.mode_label:
+            res.mode_by_label(slot.mode_label)
     wing_runtime.clear()
 
 

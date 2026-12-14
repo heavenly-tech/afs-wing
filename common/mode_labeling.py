@@ -1,12 +1,18 @@
-"""Assign bending/torsion ordinals from mode-shape nodal lines (not energy slots)."""
+"""Assign bending/torsion ordinals from KE dominance (strict) or shape (legacy thesis)."""
 
 from __future__ import annotations
 
-from typing import Protocol, Sequence, TypeVar
+from dataclasses import dataclass
+from typing import Literal, Protocol, Sequence, TypeVar
 
 import numpy as np
 
+from common import wing_runtime
+
 T = TypeVar("T", bound="LabeledMode")
+
+# Must match beam_fe.py character cut (ke_bending_fraction).
+KE_DOMINANT_FRACTION = 0.70
 
 
 class LabeledMode(Protocol):
@@ -33,6 +39,16 @@ _ORDINALS = {
 }
 
 
+@dataclass(frozen=True)
+class PairedModeSlot:
+    """One cross-method comparison row (canonical 1st/2nd bending or torsion slot)."""
+
+    slot: str
+    status: Literal["identified", "not_identifiable"]
+    mode_label: str | None
+    reason: str | None
+
+
 def count_interior_sign_changes(arr: np.ndarray, tol: float = 1e-6) -> int:
     """Count sign crossings of a 1-D mode shape away from the clamped root."""
     tail = arr[1:]
@@ -46,126 +62,92 @@ def count_interior_sign_changes(arr: np.ndarray, tol: float = 1e-6) -> int:
     return int(np.sum(signs[:-1] * signs[1:] < 0.0))
 
 
-def shape_family(m: LabeledMode) -> str:
-    """Bending vs torsion for pairing sort (nodal-line primary, KE tie-break on coupling)."""
-    wn = int(m.w_interior_nodes)
-    tn = int(m.theta_interior_nodes)
-    if wn < tn:
-        if m.character == "coupled" and float(m.ke_bending_fraction) < 0.5:
-            return "torsion"
-        return "bending"
-    if tn < wn:
-        if m.character == "coupled" and float(m.ke_bending_fraction) >= 0.5:
-            return "bending"
-        return "torsion"
-    if m.character == "bending":
-        return "bending"
-    if m.character == "torsion":
-        return "torsion"
-    return "bending" if float(m.ke_bending_fraction) >= 0.5 else "torsion"
+def is_ke_bending_dominant(m: LabeledMode) -> bool:
+    return float(m.ke_bending_fraction) >= KE_DOMINANT_FRACTION
 
 
-def _bending_shape_excluded(m: LabeledMode) -> bool:
-    """Modes that look bending by w/θ nodal counts but are torsion-dominated in KE (tip-mass coupling)."""
-    wn = int(m.w_interior_nodes)
-    tn = int(m.theta_interior_nodes)
-    if m.character == "torsion":
-        return True
-    return wn == 1 and tn == 2 and float(m.ke_bending_fraction) < 0.5
+def is_ke_torsion_dominant(m: LabeledMode) -> bool:
+    return float(m.ke_bending_fraction) <= (1.0 - KE_DOMINANT_FRACTION)
 
 
 def _ordinal_label(kind: str, i: int) -> str:
     return f"{_ORDINALS.get(i, f'{i}th')} {kind}"
 
 
-def _bending_candidate(m: LabeledMode) -> bool:
-    if _bending_shape_excluded(m):
+def _legacy_bending_candidate(m: LabeledMode) -> bool:
+    if m.character == "torsion":
         return False
     if m.character == "bending":
         return True
-    if m.character == "torsion":
+    wn = int(m.w_interior_nodes)
+    tn = int(m.theta_interior_nodes)
+    if wn < tn:
+        return True
+    if tn < wn:
         return False
-    return shape_family(m) == "bending"
+    return float(m.ke_bending_fraction) >= 0.5
 
 
-def _torsion_candidate(m: LabeledMode) -> bool:
+def _legacy_torsion_candidate(m: LabeledMode) -> bool:
     if m.character == "bending":
         return False
     if m.character == "torsion":
         return True
-    if _bending_shape_excluded(m):
+    wn = int(m.w_interior_nodes)
+    tn = int(m.theta_interior_nodes)
+    if tn < wn:
         return True
-    if m.character == "coupled":
-        return shape_family(m) == "torsion"
-    return int(m.theta_interior_nodes) < int(m.w_interior_nodes)
+    if wn < tn:
+        return False
+    return float(m.ke_bending_fraction) < 0.5
 
 
-MAC_PAIR_MIN = 0.8
+def _relabel_legacy_shape(modes: Sequence[T]) -> dict[int, str]:
+    """Thesis baseline: shape pools with torsion/bending ordinals monotonic in frequency."""
+    by_freq = sorted(modes, key=lambda m: m.frequency_hz)
+    label_by_id: dict[int, str] = {}
+
+    tor_sorted = [m for m in by_freq if _legacy_torsion_candidate(m)]
+    for i, m in enumerate(tor_sorted, start=1):
+        label_by_id[id(m)] = _ordinal_label("torsion", i)
+
+    bend_sorted = [m for m in by_freq if _legacy_bending_candidate(m)]
+    for i, m in enumerate(bend_sorted, start=1):
+        label_by_id[id(m)] = _ordinal_label("bending", i)
+
+    return label_by_id
 
 
-def _assign_second_bending_if_needed(
-    modes: Sequence[T],
-    by_freq: Sequence[T],
-    label_by_id: dict[int, str],
-) -> None:
-    """Prefer a true 2nd bending wave (w N=1) when pooled nodal counts skip that count."""
-    label = _ordinal_label("bending", 2)
-    first = next((m for m in modes if label_by_id.get(id(m)) == "1st bending"), None)
-    if first is None:
-        return
-    w1_cands = [
-        m
-        for m in by_freq
-        if m.frequency_hz > first.frequency_hz
-        and int(m.w_interior_nodes) == 1
-        and m.character != "torsion"
-        and not _bending_shape_excluded(m)
-    ]
-    if not w1_cands:
-        return
-    chosen = w1_cands[0]
-    current_id = next((id(m) for m in modes if label_by_id.get(id(m)) == label), None)
-    if current_id is not None and current_id == id(chosen):
-        return
-    if current_id is not None:
-        label_by_id.pop(current_id, None)
-    label_by_id[id(chosen)] = label
+def _relabel_strict_ke(modes: Sequence[T]) -> dict[int, str]:
+    """KE ≥ 70% bend or torsion only; otherwise coupled_N in ascending frequency."""
+    by_freq = sorted(modes, key=lambda m: m.frequency_hz)
+    label_by_id: dict[int, str] = {}
+
+    bend_i = 1
+    tor_i = 1
+    coupled_i = 1
+    for m in by_freq:
+        if is_ke_bending_dominant(m):
+            label_by_id[id(m)] = _ordinal_label("bending", bend_i)
+            bend_i += 1
+        elif is_ke_torsion_dominant(m):
+            label_by_id[id(m)] = _ordinal_label("torsion", tor_i)
+            tor_i += 1
+        else:
+            label_by_id[id(m)] = f"coupled_{coupled_i}"
+            coupled_i += 1
+    return label_by_id
 
 
 def relabel_modes_by_shape(modes: Sequence[T]) -> tuple[T, ...]:
-    """Canonical labels: ascending ordinal within w / θ pools (multiple modes per nodal count)."""
     if not modes:
         return ()
 
     by_freq = sorted(modes, key=lambda m: m.frequency_hz)
-    label_by_id: dict[int, str] = {}
-
-    # Torsion: multiple modes may share a θ nodal count (tip mass); label by ascending frequency.
-    torsion_pool = [m for m in by_freq if _torsion_candidate(m)]
-    t_counts = sorted({int(m.theta_interior_nodes) for m in torsion_pool})
-    t_ord = 1
-    for count in t_counts:
-        group = sorted(
-            [m for m in torsion_pool if int(m.theta_interior_nodes) == count],
-            key=lambda m: m.frequency_hz,
-        )
-        for m in group:
-            label_by_id[id(m)] = _ordinal_label("torsion", t_ord)
-            t_ord += 1
-
-    # Bending: one label per distinct w nodal count among bending-pool modes (thesis baseline).
-    bending_pool = [m for m in by_freq if _bending_candidate(m)]
-    w_counts = sorted({int(m.w_interior_nodes) for m in bending_pool})
-    to_ord = {c: i + 1 for i, c in enumerate(w_counts)}
-    rep: dict[int, T] = {}
-    for m in bending_pool:
-        ord_i = to_ord[int(m.w_interior_nodes)]
-        if ord_i not in rep:
-            rep[ord_i] = m
-    for ord_i, m in rep.items():
-        label_by_id[id(m)] = _ordinal_label("bending", ord_i)
-
-    _assign_second_bending_if_needed(modes, by_freq, label_by_id)
+    if wing_runtime.is_thesis_legacy():
+        label_by_id = _relabel_legacy_shape(modes)
+    else:
+        label_by_id = _relabel_strict_ke(modes)
 
     for i, m in enumerate(by_freq, start=1):
         label_by_id.setdefault(id(m), f"mode_{i}")
@@ -185,8 +167,93 @@ def relabel_modes_by_shape(modes: Sequence[T]) -> tuple[T, ...]:
     return tuple(out)
 
 
+def select_paired_mode_slots(
+    modes: Sequence[LabeledMode],
+    *,
+    bending_count: int = 2,
+    torsion_count: int = 2,
+) -> tuple[PairedModeSlot, ...]:
+    """Resolve comparison slots; never substitute a coupled mode on non-legacy wings."""
+    relabeled = relabel_modes_by_shape(modes)
+    # Ascending physical frequency pairing on the thesis wing (1T, 1B, 2T, 2B).
+    order_slots = tuple(
+        _ordinal_label(kind, n)
+        for n in range(1, max(bending_count, torsion_count) + 1)
+        for kind in ("torsion", "bending")
+        if (kind == "torsion" and n <= torsion_count) or (kind == "bending" and n <= bending_count)
+    )
+    present = {m.mode_label: m for m in relabeled}
+    out: list[PairedModeSlot] = []
+
+    if wing_runtime.is_thesis_legacy():
+        for slot in order_slots:
+            if slot in present:
+                out.append(PairedModeSlot(slot, "identified", slot, None))
+            else:
+                out.append(
+                    PairedModeSlot(
+                        slot,
+                        "not_identifiable",
+                        None,
+                        f"No FE mode carries label {slot!r} after shape relabel",
+                    )
+                )
+        return tuple(out)
+
+    bend_n = 0
+    tor_n = 0
+    for m in sorted(relabeled, key=lambda x: x.frequency_hz):
+        if is_ke_bending_dominant(m):
+            bend_n += 1
+            if bend_n <= bending_count:
+                out.append(PairedModeSlot(_ordinal_label("bending", bend_n), "identified", m.mode_label, None))
+        elif is_ke_torsion_dominant(m):
+            tor_n += 1
+            if tor_n <= torsion_count:
+                out.append(PairedModeSlot(_ordinal_label("torsion", tor_n), "identified", m.mode_label, None))
+
+    identified = {s.slot: s for s in out if s.status == "identified"}
+    final: list[PairedModeSlot] = []
+    for slot in order_slots:
+        if slot in identified:
+            final.append(identified[slot])
+        else:
+            kind = "torsion" if "torsion" in slot else "bending"
+            final.append(
+                PairedModeSlot(
+                    slot,
+                    "not_identifiable",
+                    None,
+                    f"No mode with KE-{kind} fraction ≥ {KE_DOMINANT_FRACTION:.0%} "
+                    f"for {slot} (strong coupling in this spectrum)",
+                )
+            )
+    return tuple(final)
+
+
+def select_paired_mode_labels(
+    modes: Sequence[LabeledMode],
+    *,
+    bending_count: int = 2,
+    torsion_count: int = 2,
+) -> list[str]:
+    """Labels for modes used in pairing (legacy thesis only; raises if any slot missing)."""
+    slots = select_paired_mode_slots(
+        modes, bending_count=bending_count, torsion_count=torsion_count
+    )
+    missing = [s for s in slots if s.status != "identified"]
+    if missing and wing_runtime.is_thesis_legacy():
+        raise ValueError(
+            "Paired comparison requires shape-based labels "
+            f"{[s.slot for s in slots]} but missing: {missing}"
+        )
+    return [s.mode_label for s in slots if s.status == "identified" and s.mode_label]
+
+
+MAC_PAIR_MIN = 0.8
+
+
 def modal_assurance_coefficient(u: np.ndarray, v: np.ndarray) -> float:
-    """MAC between two real mode-shape vectors (same length)."""
     u = np.asarray(u, dtype=float).ravel()
     v = np.asarray(v, dtype=float).ravel()
     nu = float(np.dot(u, u))
@@ -202,7 +269,6 @@ def _normalize(vec: np.ndarray) -> np.ndarray:
 
 
 def fe_shape_vector(mode: object, *, kind: str) -> np.ndarray:
-    """Normalized FE mode shape on one DOF family ('bending' -> w, 'torsion' -> theta)."""
     if kind == "bending":
         return _normalize(np.asarray(mode.w, dtype=float))
     return _normalize(np.asarray(mode.theta, dtype=float))
@@ -215,7 +281,6 @@ def rr_shape_vector(
     *,
     kind: str,
 ) -> np.ndarray:
-    """Normalized RR mode shape on *y_grid* for w or theta."""
     v = np.asarray(eigenvector, dtype=float).ravel()
     xi = np.asarray(y_grid, dtype=float) / float(span_b)
     if kind == "bending":
@@ -226,7 +291,6 @@ def rr_shape_vector(
 
 
 def fe_w_theta_vector(mode: object) -> np.ndarray:
-    """Stack normalized w(y) and theta(y) for MAC (beam FE mode)."""
     return _normalize(np.concatenate([fe_shape_vector(mode, kind="bending"), fe_shape_vector(mode, kind="torsion")]))
 
 
@@ -235,7 +299,6 @@ def rr_w_theta_vector(
     y_grid: np.ndarray,
     span_b: float,
 ) -> np.ndarray:
-    """Stack normalized w(y) and theta(y) on *y_grid* for RR 4-DOF shapes."""
     return _normalize(
         np.concatenate(
             [
@@ -254,7 +317,6 @@ def best_mac_rr_mode(
     span_b: float,
     label: str | None = None,
 ) -> tuple[object | None, float]:
-    """RR mode with highest MAC to a beam-FE mode (DOF family from *label* or mode_label)."""
     lbl = label or str(getattr(fe_mode, "mode_label", ""))
     kind = "torsion" if "torsion" in lbl else "bending"
     u = fe_shape_vector(fe_mode, kind=kind)
@@ -266,41 +328,6 @@ def best_mac_rr_mode(
             best_mac = mac
             best = rm
     return best, best_mac
-
-
-def select_paired_mode_labels(
-    modes: Sequence[LabeledMode],
-    *,
-    bending_count: int = 2,
-    torsion_count: int = 2,
-) -> list[str]:
-    """Pick canonical 1st/2nd bending and torsion labels present in *modes*."""
-    relabeled = relabel_modes_by_shape(modes)
-    needed_b = [_ordinal_label("bending", i) for i in range(1, bending_count + 1)]
-    needed_t = [_ordinal_label("torsion", i) for i in range(1, torsion_count + 1)]
-    present = {m.mode_label for m in relabeled}
-    order: list[str] = []
-    missing: list[str] = []
-    for n in range(max(bending_count, torsion_count)):
-        if n < torsion_count:
-            lbl = needed_t[n]
-            if lbl in present:
-                order.append(lbl)
-            else:
-                missing.append(lbl)
-        if n < bending_count:
-            lbl = needed_b[n]
-            if lbl in present:
-                order.append(lbl)
-            else:
-                missing.append(lbl)
-    if missing:
-        raise ValueError(
-            "Paired comparison requires shape-based labels "
-            f"{needed_t + needed_b} but missing after relabel: {missing}; "
-            f"present={[m.mode_label for m in relabeled]}"
-        )
-    return order
 
 
 def mode_by_label(modes: Sequence[LabeledMode], label: str) -> LabeledMode:

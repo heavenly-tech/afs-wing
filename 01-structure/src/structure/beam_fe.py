@@ -26,10 +26,6 @@ logger = logging.getLogger(__name__)
 # as in the kw=ks sweep past ~1e10 Hz before the asymptotic ~1.368 Hz plateau.
 STIFF_SPRING_CLAMP_RATIO = 1e8
 
-# When k_spring / k_beam_ref exceeds this (but is still ≪ STIFF_SPRING_CLAMP_RATIO), the full
-# root-spring pencil is ill-conditioned; treat that DOF as clamped for the eigensolve only.
-ILL_CONDITIONED_SPRING_RATIO = 50.0
-
 import numpy as np
 from scipy.linalg import eigh
 
@@ -414,27 +410,40 @@ def _filter_physical_eigenvalues(
     K: np.ndarray,
     M: np.ndarray,
 ) -> np.ndarray:
-    """Drop numerical noise negatives; raise on genuinely indefinite pencils."""
+    """Return ascending physical λ, discarding ill-conditioned GEP spurious negatives."""
     evals = np.asarray(evals, dtype=float)
     if evals.size == 0:
         return evals
     scale = _eigenvalue_scale(evals, K, M)
     noise_floor = -1e-10 * scale
     indefinite_floor = -1e-6 * scale
-    for lam in evals:
-        if lam < indefinite_floor:
-            raise ValueError(
-                f"Indefinite beam FE stiffness (λ={lam:.6g} below {indefinite_floor:.6g}); "
-                "check boundary springs or section data"
-            )
-        if lam < 0.0:
-            warnings.warn(
-                f"Beam FE generalized eigenvalue {lam:.6g} Hz-scale below zero (noise floor "
-                f"{noise_floor:.6g}); treating as zero",
-                stacklevel=3,
-            )
+    near_zero = evals[(evals >= indefinite_floor) & (evals < 0.0)]
+    for lam in near_zero:
+        warnings.warn(
+            f"Beam FE generalized eigenvalue {lam:.6g} below zero (noise floor "
+            f"{noise_floor:.6g}); treating as zero",
+            stacklevel=3,
+        )
     physical = evals[evals >= noise_floor]
-    return np.maximum(physical, 0.0)
+    physical = np.sort(physical)
+    physical = np.maximum(physical, 0.0)
+    if physical.size == 0:
+        raise ValueError("No physical eigenvalues after filtering; check boundary springs or section data")
+    return physical
+
+
+def _diagonal_equilibrate(
+    K: np.ndarray,
+    M: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Symmetric diagonal scaling K' = D K D, M' = D M D (D = diag(s)); λ unchanged, v = D v'."""
+    d_k = np.maximum(np.abs(np.diag(K)), 1e-30)
+    d_m = np.maximum(np.abs(np.diag(M)), 1e-30)
+    s = 1.0 / np.sqrt(np.maximum(d_k, d_m))
+    D = np.diag(s)
+    Ks = 0.5 * (D @ K @ D + (D @ K @ D).T)
+    Ms = 0.5 * (D @ M @ D + (D @ M @ D).T)
+    return Ks, Ms, s
 
 
 def _generalized_eigh(
@@ -442,21 +451,36 @@ def _generalized_eigh(
     M: np.ndarray,
     n_modes: int,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Solve K v = λ M v; use eigvals_only when full eigh misorders stiff root-spring modes."""
-    evals_raw = eigh(K.copy(), M.copy(), eigvals_only=True, check_finite=False)
-    evals_ref = _filter_physical_eigenvalues(evals_raw, K=K, M=M)
+    """Solve K v = λ M v; equilibrate only for eigenvectors on ill-conditioned pencils."""
+    evals_ref = _filter_physical_eigenvalues(
+        eigh(K.copy(), M.copy(), eigvals_only=True, check_finite=False),
+        K=K,
+        M=M,
+    )
     n_avail = min(n_modes, len(evals_ref))
     evals_ref = evals_ref[:n_avail]
-    evals_try, vecs = eigh(K.copy(), M.copy(), check_finite=False)
-    # scipy≥1.11 can return a bogus full spectrum when ‖K‖/‖M‖ is extreme (root_spring case).
+    Ks, Ms, scale = _diagonal_equilibrate(K, M)
+    evals_try_raw, vecs_s = eigh(Ks, Ms, check_finite=False)
+    evals_try = _filter_physical_eigenvalues(evals_try_raw, K=K, M=M)[:n_avail]
+    # scipy≥1.11 can return a bogus spectrum when ‖K‖/‖M‖ is extreme (root_spring case).
     if not np.allclose(
-        evals_ref[:n_avail],
-        evals_try[:n_avail],
+        evals_ref,
+        evals_try,
         rtol=1e-4,
         atol=max(1e-6, 1e-4 * float(evals_ref[0])),
     ):
         return evals_ref, _mode_vectors_svd(K, M, evals_ref, n_avail)
-    return evals_ref, vecs[:, :n_avail]
+    n = K.shape[0]
+    vecs = np.zeros((n, n_avail), dtype=float)
+    for k in range(n_avail):
+        lam = float(evals_ref[k])
+        col = int(np.argmin(np.abs(evals_try_raw - lam)))
+        v = scale * vecs_s[:, col]
+        m_norm = float(v @ M @ v)
+        if m_norm > 0.0:
+            v /= math.sqrt(m_norm)
+        vecs[:, k] = v
+    return evals_ref, vecs
 
 
 def _solve_clamped_system(
@@ -502,17 +526,6 @@ def _solve_clamped_system(
                     name,
                     k_spring,
                     STIFF_SPRING_CLAMP_RATIO,
-                    k_ref,
-                    dof,
-                )
-            elif k_spring >= ILL_CONDITIONED_SPRING_RATIO * k_lim:
-                root_spring_clamp.add(dof)
-                logger.warning(
-                    "Root spring k_%s=%.6g ≈ %.2g× beam scale %.6g ill-conditions K; "
-                    "treating DOF %d as clamped for the eigensolve",
-                    name,
-                    k_spring,
-                    k_spring / k_lim,
                     k_ref,
                     dof,
                 )

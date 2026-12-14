@@ -71,7 +71,7 @@ Woodpecker CI exports `AFS_WING_VERIFY_MYSTRAN_RTOL=1e-6` and `AFS_WING_VERIFY_M
 - **Shape labels:** Paired rows (`1st torsion` … `2nd bending`) come from nodal-line pools; coupled modes with tied `w`/`θ` nodal counts use the kinetic bending fraction (`common/mode_labeling.py`). Missing ordinals raise instead of skipping table rows.
 - **RR comparison skip:** `summary.json` → `rayleigh_ritz.comparison_skipped_reason` when the comparison table omits RR (`root_springs`, or `point_masses`); the Typst report prints the same string. `rebuilt` is `null` only when RR cannot run (springs).
 - **MAC fallback:** Label-first RR pairing; if the label is absent, MAC pairing requires `MAC_PAIR_MIN = 0.8` (`common/mode_labeling.py`).
-- **Stiff root springs:** `STIFF_SPRING_CLAMP_RATIO = 1e8` times local beam scales (`12 EI/le³`, `4 EI/le`, `GJ/le`) treats a DOF as clamped; when `k/k_ref` exceeds `ILL_CONDITIONED_SPRING_RATIO` (50) the pencil is stabilized the same way (`structure/beam_fe.py`).
+- **Stiff root springs:** `STIFF_SPRING_CLAMP_RATIO = 1e8` times local beam scales (`12 EI/le³`, `4 EI/le`, `GJ/le`) treats a DOF as clamped. Stiff-but-physical ratios use a diagonal-equilibrated generalized eigen solve on the full root-spring pencil (`structure/beam_fe.py`).
 - **RR `character`:** Kinetic bending share between 30% and 70% is reported as `coupled` (e.g. ~63–68% on some thesis RR modes) while remaining in the paired comparison.
 
 ## Uniform-beam validation parameters

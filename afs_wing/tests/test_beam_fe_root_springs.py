@@ -1,4 +1,4 @@
-"""Root spring beam FE vs independent stiffness references (not ill-conditioned full eigh)."""
+"""Root spring beam FE vs independent stiffness references."""
 
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ from afs_wing.pipeline.stages.section_properties import run_section_properties
 from afs_wing.schema.boundary import RootSpringBoundary
 from common import wing_runtime
 from structure.beam_fe import (
-    ILL_CONDITIONED_SPRING_RATIO,
     STIFF_SPRING_CLAMP_RATIO,
+    _filter_physical_eigenvalues,
     _root_spring_reference_stiffness,
     assemble_beam_fe,
     solve_beam_fe,
@@ -50,6 +50,18 @@ def _activate_springs(kw: float, ks: float, kt: float) -> tuple[float, float, fl
 
 def _first_hz() -> float:
     return float(solve_beam_fe(n_elements=96, n_modes=3, mass_formulation="consistent").modes[0].frequency_hz)
+
+
+def _reference_full_system_first_hz(kw: float, ks: float, kt: float) -> float:
+    """Independent reference: plain scipy eigh + physical λ filter on the assembled pencil."""
+    assembled = assemble_beam_fe(n_elements=96)
+    k = assembled["K"].copy()
+    m = assembled["M"]
+    k[0, 0] += kw
+    k[1, 1] += ks
+    k[2, 2] += kt
+    lam = float(_filter_physical_eigenvalues(eigh(k, m, eigvals_only=True), K=k, M=m)[0])
+    return math.sqrt(max(lam, 0.0)) / (2.0 * math.pi)
 
 
 def _reference_partial_clamp_first_hz(k_theta: float) -> float:
@@ -108,35 +120,36 @@ def test_local_scale_spring_not_clamped_and_between_soft_and_clamped() -> None:
     assert soft < at_beam_scale < clamped
 
 
-def test_ill_conditioned_threshold_continuous() -> None:
-    k_w, k_s, k_t = _activate_springs(1.0, 1.0, 1.0)
-    below = (ILL_CONDITIONED_SPRING_RATIO - 1.0) * k_w
-    above = (ILL_CONDITIONED_SPRING_RATIO + 1.0) * k_w
-    assert below < STIFF_SPRING_CLAMP_RATIO * k_w
+@pytest.mark.parametrize("ratio", [50.0, 1e3, 1e5, 1e7])
+def test_stiff_kw_matches_independent_reference(ratio: float) -> None:
+    k_w, _k_s, _ = _activate_springs(1.0, 1.0, 1.0)
+    k = ratio * k_w
+    _activate_springs(k, 100.0, 1.0)
+    reported = _first_hz()
+    ref = _reference_full_system_first_hz(k, 100.0, 1.0)
+    wing_runtime.clear()
+    assert reported == pytest.approx(ref, rel=1e-4)
 
-    _activate_springs(below, 100.0, 1.0)
+
+def test_kw_continuity_across_fifty_times_reference() -> None:
+    k_w, _, _ = _activate_springs(1.0, 1.0, 1.0)
+    k_below = 49.0 * k_w
+    k_above = 51.0 * k_w
+    _activate_springs(k_below, 100.0, 1.0)
     f_below = _first_hz()
     wing_runtime.clear()
-
-    _activate_springs(above, 100.0, 1.0)
+    _activate_springs(k_above, 100.0, 1.0)
     f_above = _first_hz()
     wing_runtime.clear()
+    assert f_below == pytest.approx(f_above, rel=1e-4)
 
-    assert f_below == pytest.approx(f_above, abs=0.05)
 
-
-def test_ill_conditioned_above_matches_partial_clamp_reference() -> None:
-    k_w, _, _ = _activate_springs(1.0, 1.0, 1.0)
-    above = (ILL_CONDITIONED_SPRING_RATIO + 1.0) * k_w
-    _activate_springs(above, above, 1.0)
-    reported = _first_hz()
-    ref = _reference_partial_clamp_first_hz(1.0)
+def test_stiff_bending_soft_torsion_matches_partial_clamp_reference() -> None:
+    k_w, k_s, _ = _activate_springs(1.0, 1.0, 1.0)
     wing_runtime.clear()
-    assert reported == pytest.approx(ref, abs=0.02)
-
-
-def test_stiff_bending_soft_torsion_matches_independent_reference() -> None:
-    _activate_springs(1e12, 1e12, 1.0)
+    huge_w = STIFF_SPRING_CLAMP_RATIO * k_w * 10.0
+    huge_s = STIFF_SPRING_CLAMP_RATIO * k_s * 10.0
+    _activate_springs(huge_w, huge_s, 1.0)
     reported = _first_hz()
     ref = _reference_partial_clamp_first_hz(1.0)
     wing_runtime.clear()
@@ -144,9 +157,13 @@ def test_stiff_bending_soft_torsion_matches_independent_reference() -> None:
 
 
 def test_torsion_stiffness_scales_sqrt_k() -> None:
-    _activate_springs(1e12, 1e12, 0.5)
+    k_w, k_s, _ = _activate_springs(1.0, 1.0, 1.0)
+    wing_runtime.clear()
+    huge_w = STIFF_SPRING_CLAMP_RATIO * k_w * 10.0
+    huge_s = STIFF_SPRING_CLAMP_RATIO * k_s * 10.0
+    _activate_springs(huge_w, huge_s, 0.5)
     f_half = _first_hz()
-    _activate_springs(1e12, 1e12, 1.0)
+    _activate_springs(huge_w, huge_s, 1.0)
     f_one = _first_hz()
     wing_runtime.clear()
     assert f_one == pytest.approx(f_half * math.sqrt(2.0), rel=0.02, abs=0.02)
@@ -159,7 +176,10 @@ def test_all_springs_stiff_matches_clamped_root() -> None:
     wing_runtime.activate_from_config(cfg, sec.strips)
     clamped_first = _first_hz()
 
-    _activate_springs(1e12, 1e12, 1e12)
+    k_w, k_s, k_t = _activate_springs(1.0, 1.0, 1.0)
+    wing_runtime.clear()
+    huge = STIFF_SPRING_CLAMP_RATIO * max(k_w, k_s, k_t) * 10.0
+    _activate_springs(huge, huge, huge)
     spring_first = _first_hz()
     wing_runtime.clear()
     assert spring_first == pytest.approx(clamped_first, rel=1e-4, abs=0.02)

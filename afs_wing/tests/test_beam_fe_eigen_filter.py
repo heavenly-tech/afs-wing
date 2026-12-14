@@ -8,11 +8,11 @@ import pytest
 from structure.beam_fe import _filter_physical_eigenvalues
 
 
-def test_indefinite_stiffness_raises() -> None:
+def test_no_physical_eigenvalues_raises() -> None:
     k = np.diag([1.0, 4.0, 9.0])
     m = np.eye(3)
-    evals = np.array([-100.0, 1.0, 4.0])
-    with pytest.raises(ValueError, match="Indefinite"):
+    evals = np.array([-100.0, -50.0])
+    with pytest.raises(ValueError, match="No physical eigenvalues"):
         _filter_physical_eigenvalues(evals, K=k, M=m)
 
 

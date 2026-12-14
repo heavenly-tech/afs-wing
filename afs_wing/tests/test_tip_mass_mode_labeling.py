@@ -12,7 +12,13 @@ from afs_wing.loaders import load_wing_config
 from afs_wing.pipeline.stages.section_properties import run_section_properties
 from afs_wing.schema.wing import PointMass
 from common import wing_runtime
-from common.mode_labeling import mode_by_label, relabel_modes_by_shape, select_paired_mode_labels
+from common.mode_labeling import (
+    KE_DOMINANT_FRACTION,
+    is_ke_bending_dominant,
+    is_ke_torsion_dominant,
+    relabel_modes_by_shape,
+    select_paired_mode_slots,
+)
 from structure.beam_fe import solve_beam_fe
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -34,30 +40,60 @@ def _run_tip_mass(n_modes: int):
     wing_runtime.clear()
     sec = run_section_properties(cfg, {}, _SEC)
     wing_runtime.activate_from_config(cfg, sec.strips)
+    assert wing_runtime.is_thesis_legacy() is False
     res = solve_beam_fe(n_elements=96, n_modes=n_modes, mass_formulation="consistent")
-    labels = select_paired_mode_labels(res.modes)
-    wing_runtime.clear()
-    return res, labels
+    slots = select_paired_mode_slots(res.modes)
+    # Keep runtime active for assertions; caller clears.
+    return res, slots
+
+
+def _torsion_ordinals_monotonic_in_hz(modes) -> None:
+    relabeled = relabel_modes_by_shape(modes)
+    torsion = [
+        m
+        for m in sorted(relabeled, key=lambda x: x.frequency_hz)
+        if "torsion" in m.mode_label and m.mode_label[0].isdigit()
+    ]
+    freqs = [m.frequency_hz for m in torsion]
+    assert freqs == sorted(freqs)
 
 
 @pytest.mark.parametrize("n_modes", [10, 12])
-def test_tip_mass_paired_labels_complete(n_modes: int) -> None:
-    res, labels = _run_tip_mass(n_modes)
-    assert labels == [
-        "1st torsion",
-        "1st bending",
-        "2nd torsion",
-        "2nd bending",
-    ]
-    torsion = mode_by_label(res.modes, "1st torsion")
-    assert torsion.frequency_hz == pytest.approx(21.3, abs=0.05)
-    second_t = mode_by_label(res.modes, "2nd torsion")
-    assert second_t.frequency_hz == pytest.approx(55.75, abs=0.05)
-    relabeled = relabel_modes_by_shape(res.modes)
-    mode_158 = next(m for m in relabeled if abs(m.frequency_hz - 158.24) < 0.1)
-    assert "bending" not in mode_158.mode_label
-    assert mode_158.theta_interior_nodes >= 2
-    second_b = mode_by_label(res.modes, "2nd bending")
-    assert second_b.frequency_hz == pytest.approx(257.28, abs=0.5)
-    assert second_b.w_interior_nodes >= 1
-    assert not (second_b.w_interior_nodes == 1 and second_b.theta_interior_nodes == 2)
+def test_tip_mass_ke_labels_and_pairing_slots(n_modes: int) -> None:
+    res, slots = _run_tip_mass(n_modes)
+    try:
+        relabeled = relabel_modes_by_shape(res.modes)
+        for m in relabeled:
+            if is_ke_bending_dominant(m):
+                assert "bending" in m.mode_label
+                assert float(m.ke_bending_fraction) >= KE_DOMINANT_FRACTION
+            elif is_ke_torsion_dominant(m):
+                assert "torsion" in m.mode_label
+                assert float(m.ke_bending_fraction) <= (1.0 - KE_DOMINANT_FRACTION)
+            else:
+                assert m.mode_label.startswith("coupled_"), m.mode_label
+
+        _torsion_ordinals_monotonic_in_hz(res.modes)
+
+        assert len(slots) == 4
+        assert slots[0].slot == "1st torsion"
+        for s in slots:
+            if s.status == "not_identifiable":
+                assert s.mode_label is None
+                assert s.reason
+
+        first_b = next((s for s in slots if s.slot == "1st bending" and s.status == "identified"), None)
+        assert first_b is not None
+        m1b = next(m for m in relabeled if m.mode_label == first_b.mode_label)
+        assert m1b.frequency_hz == pytest.approx(7.77, abs=0.05)
+        assert is_ke_bending_dominant(m1b)
+
+        second_b = slots[3]
+        assert second_b.slot == "2nd bending"
+        assert second_b.status == "not_identifiable"
+
+        at_257 = next(m for m in relabeled if abs(m.frequency_hz - 257.28) < 0.5)
+        assert at_257.mode_label.startswith("coupled_")
+        assert not is_ke_bending_dominant(at_257)
+    finally:
+        wing_runtime.clear()

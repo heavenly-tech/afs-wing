@@ -143,7 +143,13 @@ def activate_from_config(config: WingConfig, strips: list[SectionStripOutput]) -
             k_bending_slope_nm_rad=config.boundary.k_bending_slope_nm_rad,
             k_torsion_nm_rad=config.boundary.k_torsion_nm_rad,
         )
-    legacy = config.meta.name == "thesis" or "legacy" in config.meta.description.lower()
+    from afs_wing.schema.boundary import ClampedRootBoundary
+
+    legacy = (
+        config.meta.name == "thesis"
+        and not config.point_masses
+        and isinstance(config.boundary, ClampedRootBoundary)
+    )
     _active = ActiveWing(
         preset_name=config.meta.name,
         thesis_legacy=legacy,
