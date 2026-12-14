@@ -47,45 +47,45 @@ def count_interior_sign_changes(arr: np.ndarray, tol: float = 1e-6) -> int:
 
 
 def shape_family(m: LabeledMode) -> str:
-    """Bending vs torsion for pairing sort (nodal-line primary DOF)."""
+    """Bending vs torsion for pairing sort (nodal-line primary, KE tie-break on coupling)."""
     wn = int(m.w_interior_nodes)
     tn = int(m.theta_interior_nodes)
     if wn < tn:
+        if m.character == "coupled" and float(m.ke_bending_fraction) < 0.5:
+            return "torsion"
         return "bending"
     if tn < wn:
+        if m.character == "coupled" and float(m.ke_bending_fraction) >= 0.5:
+            return "bending"
         return "torsion"
     if m.character == "bending":
         return "bending"
     if m.character == "torsion":
         return "torsion"
     return "bending" if float(m.ke_bending_fraction) >= 0.5 else "torsion"
+
+
+def _bending_shape_excluded(m: LabeledMode) -> bool:
+    """Modes that look bending by w/θ nodal counts but are torsion-dominated in KE (tip-mass coupling)."""
+    wn = int(m.w_interior_nodes)
+    tn = int(m.theta_interior_nodes)
+    if m.character == "torsion":
+        return True
+    return wn == 1 and tn == 2 and float(m.ke_bending_fraction) < 0.5
 
 
 def _ordinal_label(kind: str, i: int) -> str:
     return f"{_ORDINALS.get(i, f'{i}th')} {kind}"
 
 
-def _nodal_pool_kind(m: LabeledMode) -> str:
-    """Assign a coupled mode to the bending or torsion pool (nodal lines tied at 0/0 use KE/SE)."""
-    wn = int(m.w_interior_nodes)
-    tn = int(m.theta_interior_nodes)
-    if wn < tn:
-        return "bending"
-    if tn < wn:
-        return "torsion"
-    if m.character == "bending":
-        return "bending"
-    if m.character == "torsion":
-        return "torsion"
-    return "bending" if float(m.ke_bending_fraction) >= 0.5 else "torsion"
-
-
 def _bending_candidate(m: LabeledMode) -> bool:
-    if m.character == "torsion":
+    if _bending_shape_excluded(m):
         return False
     if m.character == "bending":
         return True
-    return _nodal_pool_kind(m) == "bending"
+    if m.character == "torsion":
+        return False
+    return shape_family(m) == "bending"
 
 
 def _torsion_candidate(m: LabeledMode) -> bool:
@@ -93,34 +93,79 @@ def _torsion_candidate(m: LabeledMode) -> bool:
         return False
     if m.character == "torsion":
         return True
-    return _nodal_pool_kind(m) == "torsion"
+    if _bending_shape_excluded(m):
+        return True
+    if m.character == "coupled":
+        return shape_family(m) == "torsion"
+    return int(m.theta_interior_nodes) < int(m.w_interior_nodes)
 
 
 MAC_PAIR_MIN = 0.8
 
 
+def _assign_second_bending_if_needed(
+    modes: Sequence[T],
+    by_freq: Sequence[T],
+    label_by_id: dict[int, str],
+) -> None:
+    """Prefer a true 2nd bending wave (w N=1) when pooled nodal counts skip that count."""
+    label = _ordinal_label("bending", 2)
+    first = next((m for m in modes if label_by_id.get(id(m)) == "1st bending"), None)
+    if first is None:
+        return
+    w1_cands = [
+        m
+        for m in by_freq
+        if m.frequency_hz > first.frequency_hz
+        and int(m.w_interior_nodes) == 1
+        and m.character != "torsion"
+        and not _bending_shape_excluded(m)
+    ]
+    if not w1_cands:
+        return
+    chosen = w1_cands[0]
+    current_id = next((id(m) for m in modes if label_by_id.get(id(m)) == label), None)
+    if current_id is not None and current_id == id(chosen):
+        return
+    if current_id is not None:
+        label_by_id.pop(current_id, None)
+    label_by_id[id(chosen)] = label
+
+
 def relabel_modes_by_shape(modes: Sequence[T]) -> tuple[T, ...]:
-    """Canonical labels: lowest-frequency mode per nodal-line count within w / theta pools."""
+    """Canonical labels: ascending ordinal within w / θ pools (multiple modes per nodal count)."""
     if not modes:
         return ()
 
     by_freq = sorted(modes, key=lambda m: m.frequency_hz)
     label_by_id: dict[int, str] = {}
 
-    for kind, pool_fn, attr in (
-        ("bending", _bending_candidate, "w_interior_nodes"),
-        ("torsion", _torsion_candidate, "theta_interior_nodes"),
-    ):
-        pool = [m for m in by_freq if pool_fn(m)]
-        counts = sorted({int(getattr(m, attr)) for m in pool})
-        to_ord = {c: i + 1 for i, c in enumerate(counts)}
-        rep: dict[int, T] = {}
-        for m in pool:
-            ord_i = to_ord[int(getattr(m, attr))]
-            if ord_i not in rep:
-                rep[ord_i] = m
-        for ord_i, m in rep.items():
-            label_by_id[id(m)] = _ordinal_label(kind, ord_i)
+    # Torsion: multiple modes may share a θ nodal count (tip mass); label by ascending frequency.
+    torsion_pool = [m for m in by_freq if _torsion_candidate(m)]
+    t_counts = sorted({int(m.theta_interior_nodes) for m in torsion_pool})
+    t_ord = 1
+    for count in t_counts:
+        group = sorted(
+            [m for m in torsion_pool if int(m.theta_interior_nodes) == count],
+            key=lambda m: m.frequency_hz,
+        )
+        for m in group:
+            label_by_id[id(m)] = _ordinal_label("torsion", t_ord)
+            t_ord += 1
+
+    # Bending: one label per distinct w nodal count among bending-pool modes (thesis baseline).
+    bending_pool = [m for m in by_freq if _bending_candidate(m)]
+    w_counts = sorted({int(m.w_interior_nodes) for m in bending_pool})
+    to_ord = {c: i + 1 for i, c in enumerate(w_counts)}
+    rep: dict[int, T] = {}
+    for m in bending_pool:
+        ord_i = to_ord[int(m.w_interior_nodes)]
+        if ord_i not in rep:
+            rep[ord_i] = m
+    for ord_i, m in rep.items():
+        label_by_id[id(m)] = _ordinal_label("bending", ord_i)
+
+    _assign_second_bending_if_needed(modes, by_freq, label_by_id)
 
     for i, m in enumerate(by_freq, start=1):
         label_by_id.setdefault(id(m), f"mode_{i}")

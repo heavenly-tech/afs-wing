@@ -20,9 +20,15 @@ from typing import Literal, Sequence
 
 logger = logging.getLogger(__name__)
 
-# Clamp a root spring when k_spring >= fraction × local beam stiffness (12 EI/le³, 4 EI/le, GJ/le).
-# kw=ks=1e9→1.368 Hz converged; 1e10+ ill-conditions full pencil — fraction 0.5 clamps above ~1e10.
-STIFF_SPRING_TO_BEAM_RATIO = 0.5
+# Treat a root spring as numerically clamped when k_spring >= STIFF_SPRING_CLAMP_RATIO × the
+# local beam scale (12 EI/le³, 4 EI/le, or GJ/le at the root element). Springs near 1× that
+# scale are physical; only extreme ratios (≈1e6–1e9× and above) ill-condition the pencil,
+# as in the kw=ks sweep past ~1e10 Hz before the asymptotic ~1.368 Hz plateau.
+STIFF_SPRING_CLAMP_RATIO = 1e8
+
+# When k_spring / k_beam_ref exceeds this (but is still ≪ STIFF_SPRING_CLAMP_RATIO), the full
+# root-spring pencil is ill-conditioned; treat that DOF as clamped for the eigensolve only.
+ILL_CONDITIONED_SPRING_RATIO = 50.0
 
 import numpy as np
 from scipy.linalg import eigh
@@ -488,13 +494,25 @@ def _solve_clamped_system(
             (1, float(springs.k_bending_slope_nm_rad), "bending_slope", k_slope_ref),
             (2, float(springs.k_torsion_nm_rad), "torsion", k_theta_ref),
         ):
-            if k_spring >= STIFF_SPRING_TO_BEAM_RATIO * max(float(k_ref), 1e-30):
+            k_lim = max(float(k_ref), 1e-30)
+            if k_spring >= STIFF_SPRING_CLAMP_RATIO * k_lim:
                 root_spring_clamp.add(dof)
                 logger.warning(
-                    "Root spring k_%s=%.6g exceeds %.2g× beam scale %.6g; treating DOF %d as clamped",
+                    "Root spring k_%s=%.6g exceeds %.0g× beam scale %.6g; treating DOF %d as clamped",
                     name,
                     k_spring,
-                    STIFF_SPRING_TO_BEAM_RATIO,
+                    STIFF_SPRING_CLAMP_RATIO,
+                    k_ref,
+                    dof,
+                )
+            elif k_spring >= ILL_CONDITIONED_SPRING_RATIO * k_lim:
+                root_spring_clamp.add(dof)
+                logger.warning(
+                    "Root spring k_%s=%.6g ≈ %.2g× beam scale %.6g ill-conditions K; "
+                    "treating DOF %d as clamped for the eigensolve",
+                    name,
+                    k_spring,
+                    k_spring / k_lim,
                     k_ref,
                     dof,
                 )

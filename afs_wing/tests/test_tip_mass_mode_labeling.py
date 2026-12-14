@@ -12,7 +12,7 @@ from afs_wing.loaders import load_wing_config
 from afs_wing.pipeline.stages.section_properties import run_section_properties
 from afs_wing.schema.wing import PointMass
 from common import wing_runtime
-from common.mode_labeling import mode_by_label, select_paired_mode_labels
+from common.mode_labeling import mode_by_label, relabel_modes_by_shape, select_paired_mode_labels
 from structure.beam_fe import solve_beam_fe
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -51,3 +51,13 @@ def test_tip_mass_paired_labels_complete(n_modes: int) -> None:
     ]
     torsion = mode_by_label(res.modes, "1st torsion")
     assert torsion.frequency_hz == pytest.approx(21.3, abs=0.05)
+    second_t = mode_by_label(res.modes, "2nd torsion")
+    assert second_t.frequency_hz == pytest.approx(55.75, abs=0.05)
+    relabeled = relabel_modes_by_shape(res.modes)
+    mode_158 = next(m for m in relabeled if abs(m.frequency_hz - 158.24) < 0.1)
+    assert "bending" not in mode_158.mode_label
+    assert mode_158.theta_interior_nodes >= 2
+    second_b = mode_by_label(res.modes, "2nd bending")
+    assert second_b.frequency_hz == pytest.approx(257.28, abs=0.5)
+    assert second_b.w_interior_nodes >= 1
+    assert not (second_b.w_interior_nodes == 1 and second_b.theta_interior_nodes == 2)
