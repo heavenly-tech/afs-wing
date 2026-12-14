@@ -1,6 +1,5 @@
-# Self-hosted report site (https://afs-wing.heavenly.cl). Push to main only (macmini).
-# TODO(infra): Woodpecker secrets/env — afs_wing_publish_secret, AFS_WING_PUBLISH_HOST,
-# AFS_WING_PUBLISH_USER, AFS_WING_PUBLISH_PATH (see scripts/publish-reports.sh).
+# Reports → https://afs-wing.heavenly.cl (push to main, macmini).
+# rsync --delete mirrors dist/ to the site web root; later full-site deploys must include reports/.
 when:
   - event: push
     branch: [main]
@@ -15,14 +14,10 @@ steps:
       - bash scripts/ci-woodpecker-test.sh
 
   - name: publish-reports
-    image: python:3.12-slim
+    image: debian:bookworm-slim
     environment:
-      AFS_WING_PUBLISH_SECRET:
-        from_secret: afs_wing_publish_secret
-      # TODO(infra): set in Woodpecker repo settings when host/path are finalized
-      AFS_WING_PUBLISH_HOST: "TODO_SET_AFS_WING_PUBLISH_HOST"
-      AFS_WING_PUBLISH_USER: "TODO_SET_AFS_WING_PUBLISH_USER"
-      AFS_WING_PUBLISH_PATH: "TODO_SET_AFS_WING_PUBLISH_PATH"
+      DEPLOY_KEY:
+        from_secret: site_deploy_key
     commands:
-      - apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends rsync openssh-client && rm -rf /var/lib/apt/lists/*
+      - apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends rsync openssh-client bash ca-certificates && rm -rf /var/lib/apt/lists/*
       - bash scripts/publish-reports.sh

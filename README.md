@@ -46,7 +46,7 @@ Repository folders are numbered for build order; names below describe **what eac
 | --- | --- |
 | **Tools (planned)** | build123d or CadQuery; Gmsh; STEP/IGES export |
 | **Role** | Parametric outer mould, spars, ribs, control surface; meshes for solid FE |
-| **Report** | [`00-cad/report.typ`](00-cad/report.typ) · [PDF](https://heavenly-tech.github.io/afs-wing/pdfs/00-cad.pdf) |
+| **Report** | [`00-cad/report.typ`](00-cad/report.typ) · [PDF](https://afs-wing.heavenly.cl/reports/00-cad.pdf) |
 
 ### `01-structure` — Finite-element modal analysis
 
@@ -54,7 +54,7 @@ Repository folders are numbered for build order; names below describe **what eac
 | --- | --- |
 | **Tools** | **MYSTRAN** SOL 103 (pyNastran BDF); 1-D coupled beam FE; **planned:** CalculiX on Gmsh meshes |
 | **Role** | Converged cantilever modes; MYSTRAN cross-check vs lumped beam FE |
-| **Report** | [`01-structure/report.typ`](01-structure/report.typ) · [PDF](https://heavenly-tech.github.io/afs-wing/pdfs/01-structure.pdf) |
+| **Report** | [`01-structure/report.typ`](01-structure/report.typ) · [PDF](https://afs-wing.heavenly.cl/reports/01-structure.pdf) |
 
 ### `02-analytical` — Rayleigh–Ritz and reduced-order modal models
 
@@ -62,7 +62,7 @@ Repository folders are numbered for build order; names below describe **what eac
 | --- | --- |
 | **Tools** | NumPy/SciPy Rayleigh–Ritz; **planned:** SymPy; typical-section unsteady strip (Theodorsen / Wagner via `03-aero`) |
 | **Role** | Low-order \(M/K\) from wing inputs; mesh convergence; cross-method comparison tables |
-| **Report** | [`02-analytical/report.typ`](02-analytical/report.typ) · [PDF](https://heavenly-tech.github.io/afs-wing/pdfs/02-analytical.pdf) |
+| **Report** | [`02-analytical/report.typ`](02-analytical/report.typ) · [PDF](https://afs-wing.heavenly.cl/reports/02-analytical.pdf) |
 
 ### `03-aero` — Generalized unsteady / quasi-steady aerodynamics
 
@@ -70,7 +70,7 @@ Repository folders are numbered for build order; names below describe **what eac
 | --- | --- |
 | **Tools (planned)** | Strip theory @katzplotkin2001lowspeed; Theodorsen @theodorsen1935naca496; Wagner @wagner1925dynamic |
 | **Role** | \(B_\mathrm{aero}(U)\), damping, control and gust inputs for flutter / control |
-| **Report** | [`03-aero/report.typ`](03-aero/report.typ) · [PDF](https://heavenly-tech.github.io/afs-wing/pdfs/03-aero.pdf) |
+| **Report** | [`03-aero/report.typ`](03-aero/report.typ) · [PDF](https://afs-wing.heavenly.cl/reports/03-aero.pdf) |
 
 ### `04-flutter` — Flutter boundary and benchmarks
 
@@ -78,7 +78,7 @@ Repository folders are numbered for build order; names below describe **what eac
 | --- | --- |
 | **Tools (planned)** | DLM @albano1969dlm + Roger RFA @roger1977rfa; **SHARPy** @delcarre2019sharpy; Goland @goland1945flutter |
 | **Role** | \(V\)–\(g\) / \(V\)–\(f\) solvers; open-loop flutter speed and frequency per wing config |
-| **Report** | [`04-flutter/report.typ`](04-flutter/report.typ) · [PDF](https://heavenly-tech.github.io/afs-wing/pdfs/04-flutter.pdf) |
+| **Report** | [`04-flutter/report.typ`](04-flutter/report.typ) · [PDF](https://afs-wing.heavenly.cl/reports/04-flutter.pdf) |
 
 ### `05-control` — Controller comparison under the same plant
 
@@ -98,7 +98,7 @@ Repository folders are numbered for build order; names below describe **what eac
 | MRAC / L1 | | |
 | NES (optional) | | |
 
-**Report:** [`05-control/report.typ`](05-control/report.typ) · [PDF](https://heavenly-tech.github.io/afs-wing/pdfs/05-control.pdf)
+**Report:** [`05-control/report.typ`](05-control/report.typ) · [PDF](https://afs-wing.heavenly.cl/reports/05-control.pdf)
 
 ### `06-actuator` — Control-surface and actuator limits
 
@@ -106,7 +106,7 @@ Repository folders are numbered for build order; names below describe **what eac
 | --- | --- |
 | **Tools (planned)** | Horn kinematics, hinge moment, rate/bandwidth from stack data |
 | **Role** | Deflection and rate limits fed back into closed-loop flutter / gust cases |
-| **Report** | [`06-actuator/report.typ`](06-actuator/report.typ) · [PDF](https://heavenly-tech.github.io/afs-wing/pdfs/06-actuator.pdf) |
+| **Report** | [`06-actuator/report.typ`](06-actuator/report.typ) · [PDF](https://afs-wing.heavenly.cl/reports/06-actuator.pdf) |
 
 Wing presets will live under `wings/*.yaml` (PR **1b**). Until then, the Bristol case uses [`common/thesis_data.py`](common/thesis_data.py). PDFs are not committed; CI and `make pdfs` write `build/pdfs/`.
 
@@ -145,7 +145,7 @@ Only **modal analysis** is implemented end-to-end today; other rows are scaffold
 | Pipeline | Runner | When |
 | --- | --- | --- |
 | [`pipeline.yaml`](.woodpecker/pipeline.yaml) | `host: macmini` (arm64) | **PRs** and branch **push** — pytest, MYSTRAN, `make results`, Typst PDFs |
-| [`gh-pages.yaml`](.woodpecker/gh-pages.yaml) | macmini | `main` **push** or **manual** → GitHub Pages (`gh_pages_deploy_key`; skips if unset) |
+| [`publish.yaml`](.woodpecker/publish.yaml) | macmini | **`main` push** only → [afs-wing.heavenly.cl](https://afs-wing.heavenly.cl) (`site_deploy_key`; skips if unset) |
 | [`image-build-arm64.yaml`](.woodpecker/image-build-arm64.yaml) | macmini | `main` / **tags** — Kaniko → `ghcr.io/heavenly-tech/afs-wing` (native arm64) |
 | [`image-build-amd64.yaml`](.woodpecker/image-build-amd64.yaml) | `host: omarchibald` (amd64, shared) | `main` / **tags** only (**never PR**) — native amd64 Kaniko |
 | [`image.yaml`](.woodpecker/image.yaml) | macmini | after both arch builds — **crane** manifest merge (`ghcr_push_token`; skips if unset) |

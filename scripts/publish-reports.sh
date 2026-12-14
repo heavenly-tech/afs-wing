@@ -1,28 +1,14 @@
 #!/usr/bin/env bash
-# Publish build/pdfs/*.pdf + index.html to the self-hosted report site (main push only).
-#
-# TODO(infra): configure Woodpecker secret `afs_wing_publish_secret` (SSH private key)
-# and set pipeline environment variables:
-#   AFS_WING_PUBLISH_HOST  — e.g. afs-wing.heavenly.cl
-#   AFS_WING_PUBLISH_USER  — SSH user on the host
-#   AFS_WING_PUBLISH_PATH  — destination directory (reports/ under web root)
+# Assemble dist/ and rsync to afs-wing.heavenly.cl (main push only; write-only rrsync).
 set -euo pipefail
+set +x
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PDF_DIR="${ROOT}/build/pdfs"
-STAGING="${ROOT}/build/publish"
+DIST="${ROOT}/dist"
 
-if [[ -z "${AFS_WING_PUBLISH_SECRET:-}" ]]; then
-  echo "no afs_wing_publish_secret, skipping report deploy"
-  exit 0
-fi
-
-HOST="${AFS_WING_PUBLISH_HOST:-TODO_SET_AFS_WING_PUBLISH_HOST}"
-USER="${AFS_WING_PUBLISH_USER:-TODO_SET_AFS_WING_PUBLISH_USER}"
-REMOTE_PATH="${AFS_WING_PUBLISH_PATH:-TODO_SET_AFS_WING_PUBLISH_PATH}"
-
-if [[ "${HOST}" == TODO_* ]] || [[ "${USER}" == TODO_* ]] || [[ "${REMOTE_PATH}" == TODO_* ]]; then
-  echo "AFS_WING_PUBLISH_HOST/USER/PATH not configured (still TODO placeholders), skipping"
+if [[ -z "${DEPLOY_KEY:-}" ]]; then
+  echo "site_deploy_key not set, skipping report deploy"
   exit 0
 fi
 
@@ -31,10 +17,11 @@ if ! ls "${PDF_DIR}"/*.pdf >/dev/null 2>&1; then
   exit 1
 fi
 
-mkdir -p "${STAGING}/reports"
-cp "${PDF_DIR}"/*.pdf "${STAGING}/reports/"
+rm -rf "${DIST}"
+mkdir -p "${DIST}/reports"
+cp "${PDF_DIR}"/*.pdf "${DIST}/reports/"
 
-cat > "${STAGING}/index.html" <<'HTML'
+cat > "${DIST}/index.html" <<'HTML'
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -44,7 +31,7 @@ cat > "${STAGING}/index.html" <<'HTML'
 </head>
 <body>
   <h1>afs-wing reports</h1>
-  <p>Published from <code>main</code> by Woodpecker (<a href="https://github.com/heavenly-tech/afs-wing">heavenly-tech/afs-wing</a>).</p>
+  <p>Published from the <code>main</code> branch.</p>
   <ul>
     <li><a href="reports/00-cad.pdf">00-cad — Wing geometry</a></li>
     <li><a href="reports/01-structure.pdf">01-structure — Beam FE / MYSTRAN</a></li>
@@ -58,17 +45,22 @@ cat > "${STAGING}/index.html" <<'HTML'
 </html>
 HTML
 
-export GIT_SSH_COMMAND="ssh -i ${HOME}/.ssh/afs_wing_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
-mkdir -p "${HOME}/.ssh"
-chmod 700 "${HOME}/.ssh"
+KEY="$(mktemp)"
+KNOWN_HOSTS="$(mktemp)"
+trap 'rm -f "${KEY}" "${KNOWN_HOSTS}"; unset DEPLOY_KEY' EXIT
+
 umask 077
-printf '%s\n' "${AFS_WING_PUBLISH_SECRET}" > "${HOME}/.ssh/afs_wing_deploy"
-chmod 600 "${HOME}/.ssh/afs_wing_deploy"
+printf '%s\n' "${DEPLOY_KEY}" > "${KEY}"
+chmod 600 "${KEY}"
+unset DEPLOY_KEY
 
-DEST="${USER}@${HOST}:${REMOTE_PATH}/"
-echo "Syncing reports to ${DEST}"
-rsync -az --delete \
-  -e "ssh -i ${HOME}/.ssh/afs_wing_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
-  "${STAGING}/" "${DEST}"
+printf '%s\n' 'afs-wing.heavenly.cl ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGg6JmAVXzVkUmqpmvP0Zl8gYSqF0YrqCJ+XDapaWJXz' > "${KNOWN_HOSTS}"
+chmod 600 "${KNOWN_HOSTS}"
 
-echo "Published reports to https://${HOST}/"
+cd "${ROOT}"
+# --delete replaces the whole web root on the server; any future site build must ship reports/ too.
+rsync -rlt --delete --chmod=D755,F644 \
+  -e "ssh -i ${KEY} -o UserKnownHostsFile=${KNOWN_HOSTS}" \
+  dist/ afswing-deploy@afs-wing.heavenly.cl:/
+
+echo "Published dist/ to afs-wing.heavenly.cl"
