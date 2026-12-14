@@ -1,12 +1,13 @@
 cff-version: 1.2.0
 message: "If you use this software or build on its validation cases, please cite it as below."
 title: "afs-wing"
+version: "0.1.0"
+date-released: "2026-12-14"
 license: MIT
 repository-code: "https://github.com/heavenly-tech/afs-wing"
 authors:
   - family-names: Andalaft
     given-names: Pablo
-    affiliation: "MIT / heavenly-tech"
 preferred-citation:
   type: software
   title: "afs-wing: open parametric aeroservoelastic framework for cantilever-wing flutter suppression"

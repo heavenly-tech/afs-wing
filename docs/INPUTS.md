@@ -4,6 +4,12 @@ Canonical Python definitions: [`common/thesis_data.py`](../common/thesis_data.py
 
 Thesis PDF values are acceptable **inputs** when no other source exists. Thesis-reported **results** are never inputs to solvers; they appear only as labeled comparison columns (see `thesis_reference` in generated JSON).
 
+## PR #1 scope vs PR #2 (geometry-derived inputs)
+
+**This repo (PR #1)** uses the thesis **Appendix B** section table ($EI$, $GJ$, $x_f$, $\rho_A$) and actuator point mass as structural inputs. The area density $\rho_A$ is **known to be inconsistent** with the thesis-printed mass matrix (p.24); modal work here checks **method agreement on those stated inputs**, not independent physical validation.
+
+**PR #2 (planned)** will derive section $EI$, $GJ$, $\rho_A$, and shear-centre offset from **CAD geometry and materials** (build123d plus a 1-D section solver, cross-checked with CalculiX solid FE). Thesis Appendix B values remain **reference only** for comparison.
+
 ## Wing geometry
 
 | Quantity | Value | Units | Provenance |

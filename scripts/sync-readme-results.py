@@ -18,32 +18,31 @@ def headline_table(md: str) -> str:
         raise SystemExit(f"comparison.md table too short in {COMPARISON}")
     header = [c.strip() for c in lines[0].split("|")[1:-1]]
     idx = {name.lower(): i for i, name in enumerate(header)}
-    pick = [
-        "mode",
-        "rr rebuilt (baseline, hz)",
-        "beam fe converged (hz)",
-        "mystran (hz)",
-        "thesis analytical (hz, p.13)",
-        "% diff rr rebuilt vs thesis analytical",
-    ]
     out = []
-    out.append("| Mode | RR rebuilt (baseline, Hz) | Beam FE (Hz) | MYSTRAN (Hz) | Thesis analytical (Hz, comparison) | % diff vs thesis |")
+    out.append(
+        "| Mode | RR baseline (Hz) | Beam FE (Hz) | MYSTRAN (Hz) | "
+        "Thesis analytical ref (Hz) | % diff vs thesis |"
+    )
     out.append("| --- | ---: | ---: | ---: | --- | ---: |")
     for row in lines[2:]:
         cols = [c.strip() for c in row.split("|")[1:-1]]
-        if len(cols) < len(header) - 2:
-            continue
+        if len(cols) < len(header) - 1:
+            break
+        if cols[0].lower().startswith("thesis table 5 label"):
+            break
+
         def col(key: str) -> str:
             i = idx.get(key)
             return cols[i] if i is not None and i < len(cols) else ""
+
         out.append(
             "| {mode} | {rr} | {fe} | {mys} | {th} | {pct} |".format(
                 mode=col("mode"),
-                rr=col("rr rebuilt (baseline, hz)"),
+                rr=col("rr baseline (hz)"),
                 fe=col("beam fe converged (hz)"),
                 mys=col("mystran (hz)"),
-                th=col("thesis analytical (hz, p.13)"),
-                pct=col("% diff rr rebuilt vs thesis analytical"),
+                th=col("thesis analytical ref (hz, p.13)"),
+                pct=col("% diff rr baseline vs thesis analytical"),
             )
         )
     note = [ln for ln in md.splitlines() if ln.startswith("Note:")]

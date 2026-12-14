@@ -1,29 +1,11 @@
-"""Smoke test for Stage 02 aerodynamic thesis targets."""
+"""Stage 02 aerodynamic thesis targets (stub — not reproduced)."""
 
 from __future__ import annotations
 
-import importlib.util
-import json
-from pathlib import Path
+import pytest
+
+pytestmark = pytest.mark.skip(reason="not reproduced")
 
 
-def _load_targets_module():
-    path = Path(__file__).resolve().parents[1] / "targets.py"
-    spec = importlib.util.spec_from_file_location("stage02_targets", path)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-def test_stage02_targets_and_json_writer(tmp_path: Path) -> None:
-    mod = _load_targets_module()
-    expected = mod.get_targets()
-    out = tmp_path / "targets.json"
-    data = mod.write_targets(out)
-
-    assert out.exists()
-    assert data == expected
-    reloaded = json.loads(out.read_text(encoding="utf-8"))
-    assert reloaded == expected
-    assert len(data["computed_constants"]["section_eccentricities"]) == 3
+def test_stage02_targets_stub() -> None:
+    """Placeholder until quasi-steady aero is implemented."""

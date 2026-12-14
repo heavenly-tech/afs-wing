@@ -1,0 +1,30 @@
+{
+  "label": "thesis reference (comparison only; from common/thesis_data.py; never a solver input or model output)",
+  "pairing_policy": "Do not pair these thesis MSC Nastran Table 5 rows to energy-identified 1-D beam / RR modes; reference column only.",
+  "entries": [
+    {
+      "thesis_label": "1st bending",
+      "frequency_hz": 21.1,
+      "comment": "",
+      "page_ref": "thesis p.13 (Table 5)"
+    },
+    {
+      "thesis_label": "2nd bending",
+      "frequency_hz": 104.9,
+      "comment": "",
+      "page_ref": "thesis p.13 (Table 5)"
+    },
+    {
+      "thesis_label": "'1st' torsion",
+      "frequency_hz": 246.7,
+      "comment": "torsion poorly captured (LE spar / TE motion)",
+      "page_ref": "thesis p.13 (Table 5)"
+    },
+    {
+      "thesis_label": "'2nd' torsion",
+      "frequency_hz": 250.1,
+      "comment": "",
+      "page_ref": "thesis p.13 (Table 5)"
+    }
+  ]
+}

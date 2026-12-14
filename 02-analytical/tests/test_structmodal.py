@@ -277,9 +277,6 @@ def test_comparison_table_columns_and_pct_diff_convention(tmp_path: Path) -> Non
         assert r["diff_rr_rebuilt_vs_thesis_ana_pct"] == pytest.approx(
             100.0 * (r["rr_rebuilt_hz"] - r["thesis_analytical_hz"]) / r["thesis_analytical_hz"]
         )
-        assert r["diff_beam_fe_vs_thesis_fe_pct"] == pytest.approx(
-            100.0 * (r["beam_fe_hz"] - r["thesis_fe_hz"]) / r["thesis_fe_hz"]
-        )
         assert r["diff_rr_printed_vs_thesis_ana_pct"] == pytest.approx(
             100.0 * (r["rr_printed_hz"] - r["thesis_analytical_hz"]) / r["thesis_analytical_hz"]
         )
@@ -298,13 +295,11 @@ def test_comparison_table_columns_and_pct_diff_convention(tmp_path: Path) -> Non
     assert md_lines[0] == expected_md_header
     assert COMPARISON_MD_HEADERS == (
         "Mode",
-        "RR rebuilt (baseline, Hz)",
+        "RR baseline (Hz)",
         "Beam FE converged (Hz)",
         "MYSTRAN (Hz)",
-        "Thesis analytical (Hz, p.13)",
-        "% diff RR rebuilt vs thesis analytical",
-        "Thesis FE Nastran (Hz, p.13)",
-        "% diff beam FE vs thesis FE",
+        "Thesis analytical ref (Hz, p.13)",
+        "% diff RR baseline vs thesis analytical",
         "RR printed matrices (diagnostic, Hz)",
         "% diff RR printed vs thesis analytical",
     )

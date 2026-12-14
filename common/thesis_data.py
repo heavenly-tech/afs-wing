@@ -6,7 +6,8 @@ Engineering, University of Bristol (supervisor: Prof. Jonathan E. Cooper).
 
 Page references correspond to the thesis PDF page numbers ("thesis p.N").
 Thesis-reported outputs are rough, plausible reference values (comparison
-columns only, NOT ground truth); models are built from corrected physics and
+columns only, NOT ground truth); the structural baseline uses Appendix B inputs
+(referred to in reports as the RR baseline) and
 never tuned to match thesis numbers.
 """
 

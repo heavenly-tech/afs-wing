@@ -2,14 +2,14 @@
 
 **afs-wing** is an open, parametric **aeroservoelastic** framework for **cantilever-wing flutter suppression**. You supply a wing configuration; the pipeline produces structural modes, unsteady aerodynamic operators, the flutter boundary, and a **comparison of controller designs** under actuator limits—with generated JSON/CSV results, pytest tolerances, and Typst reports. Everything is meant to be **reproducible** (pinned Docker/CI, `make all`).
 
-Implemented today: **modal analysis** (Rayleigh–Ritz, 1-D coupled beam FE, MYSTRAN SOL 103). Planned next: quasi-steady and unsteady aero kernels, \(V\)–\(g\) flutter solvers, multi-controller synthesis, and piezo actuator limits—driven by the same wing configs and reports.
+Implemented today: **modal analysis** (Rayleigh–Ritz, 1-D coupled beam FE, MYSTRAN SOL 103). Planned next: quasi-steady and unsteady aero kernels, $V$–$g$ flutter solvers, multi-controller synthesis, and piezo actuator limits—driven by the same wing configs and reports.
 
 ## Validation cases
 
 | Case | Config | Modal | Aero / flutter | Control | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Bristol AFS cantilever wing | `wings/thesis.yaml` (PR **1b**) | **Implemented** | Planned | Planned | Inputs in [`common/thesis_data.py`](common/thesis_data.py) until YAML lands; @andalaft2017afs numbers are **rough references**, not ground truth |
-| Goland uniform wing | `wings/goland.yaml` (planned) | Planned | Planned | — | Benchmark @goland1945flutter |
+| Bristol AFS cantilever wing | `wings/thesis.yaml` (PR **1b**) | **Implemented** | Planned | Planned | Inputs in [`common/thesis_data.py`](common/thesis_data.py) until YAML lands; thesis numbers are **rough references**, not ground truth |
+| Goland uniform wing | `wings/goland.yaml` (planned) | Planned | Planned | — | Benchmark Goland (1945) |
 | (add benchmarks) | `wings/*.yaml` | — | — | — | See [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 
 Policy for all cases: build from stated physics; **never tune** to match literature or thesis outputs. Published values appear only as **comparison columns**.
@@ -18,19 +18,23 @@ Policy for all cases: build from stated physics; **never tune** to match literat
 
 <!-- results:frequency-table:start -->
 
-| Mode | RR rebuilt (baseline, Hz) | Beam FE (Hz) | MYSTRAN (Hz) | Thesis analytical (Hz, comparison) | % diff vs thesis |
+| Mode | RR baseline (Hz) | Beam FE (Hz) | MYSTRAN (Hz) | Thesis analytical ref (Hz) | % diff vs thesis |
 | --- | ---: | ---: | ---: | --- | ---: |
-| 1st torsion | 15.38 | 14.98 | not run | 16.9 (possible 1st bending) | -9.0% |
-| 1st bending | 43.59 | 42.53 | not run | 49.7 (possible 1st torsion) | -12.3% |
-| 2nd torsion | 80.08 | 62.79 | not run | 79.2 (possible 2nd bending) | +1.1% |
-| 2nd bending | 347.16 | 225.61 | not run | 386.5 (possible 2nd torsion) | -10.2% |
+| 1st torsion | 15.38 | 14.98 | 14.98 | 16.9 — thesis Table 5 caption: "possible 1st bending" (not energy-based mode ID) | -9.0% |
+| 1st bending | 43.59 | 42.53 | 42.53 | 49.7 — thesis Table 5 caption: "possible 1st torsion" (not energy-based mode ID) | -12.3% |
+| 2nd torsion | 80.08 | 62.79 | 62.77 | 79.2 — thesis Table 5 caption: "possible 2nd bending" (not energy-based mode ID) | +1.1% |
+| 2nd bending | 347.16 | 225.61 | 225.34 | 386.5 — thesis Table 5 caption: "possible 2nd torsion" (not energy-based mode ID) | -10.2% |
 
-Note: Corrected physics (`RR rebuilt` from App. B, p.23) is the baseline, with `Beam FE converged` and `MYSTRAN` as higher-fidelity checks. `RR printed matrices` (thesis p.24) is a diagnostic check only. Thesis Table 5 (p.13) numbers are rough, plausible reference values, not ground truth; `% diff = (model - thesis) / thesis * 100`. Rows follow ascending physical frequency (strain-energy mode ID). Thesis Table 5 (p.13) lists the same four analytical eigenvalues with tentative "possible ..." labels that often disagree with energy-based type (e.g. 16.9 Hz called possible 1st bending is paired here with 1st torsion; 49.7 Hz called possible 1st torsion with 1st bending). Each thesis value is matched to the printed-matrix eigenvalue index (parentheses = thesis wording).
+Note: `RR baseline` (Rayleigh–Ritz rebuilt from Appendix B, p.23) is the structural baseline, with `Beam FE converged` and `MYSTRAN` as cross-checks. `RR printed matrices` (thesis p.24) is a diagnostic check only. Thesis Table 5 (p.13) analytical numbers are rough, plausible reference values, not ground truth; `% diff = (model - thesis) / thesis * 100`. Rows follow ascending physical frequency (strain-energy mode ID). Thesis Table 5 (p.13) lists the same four analytical eigenvalues with tentative "possible ..." labels that often disagree with energy-based type (e.g. 16.9 Hz called possible 1st bending is paired here with 1st torsion; 49.7 Hz called possible 1st torsion with 1st bending). Each thesis value is matched to the printed-matrix eigenvalue index (parentheses = thesis wording).
 
 *Generated from `02-analytical/results/comparison.md` by `make results`; do not edit by hand.*
 <!-- results:frequency-table:end -->
 
-Paired FE mode shapes (converged 1-D beam, \(N=96\)):
+**What these checks mean (Bristol case, PR #1):** Section inputs ($EI$, $GJ$, $x_f$, $\rho_A$, actuator mass) are the **thesis Appendix B table** in [`common/thesis_data.py`](common/thesis_data.py) ($\rho_A$ is known to disagree with the thesis’s printed mass matrix on p.24). This milestone checks **numerical consistency across methods** (RR baseline, converged 1-D beam FE, MYSTRAN) on those inputs—not independent physical validation. **PR #2** will derive section stiffness, mass, and shear centre from CAD geometry and materials (build123d + section solver, cross-checked with CalculiX solid FE), keeping thesis values as reference only.
+
+**Reading the table:** The 4-mode RR polynomial basis is coarse on 2nd modes, so **RR baseline runs ~28–35% above converged beam FE on 2nd torsion and 2nd bending** (see `results/validation.json`). A close RR vs thesis analytical % on 2nd torsion is therefore **coincidental**, not evidence of agreement. Thesis Table 5 captions in the last column (e.g. “possible 1st torsion”) are **thesis wording on the same printed-matrix eigenvalue index**, not our energy-based mode ID—parentheses are misleading if read as mode names.
+
+Paired FE mode shapes (converged 1-D beam, $N=96$; copied from `make results` into `docs/assets/`):
 
 ![1st bending and torsion mode shapes from converged beam FE](docs/assets/mode_shapes_fe.png)
 
@@ -61,31 +65,31 @@ Repository folders are numbered for build order; names below describe **what eac
 | | |
 | --- | --- |
 | **Tools** | NumPy/SciPy Rayleigh–Ritz; **planned:** SymPy; typical-section unsteady strip (Theodorsen / Wagner via `03-aero`) |
-| **Role** | Low-order \(M/K\) from wing inputs; mesh convergence; cross-method comparison tables |
+| **Role** | Low-order $M/K$ from wing inputs; mesh convergence; cross-method comparison tables |
 | **Report** | [`02-analytical/report.typ`](02-analytical/report.typ) · [PDF](https://afs-wing.heavenly.cl/reports/02-analytical.pdf) |
 
 ### `03-aero` — Generalized unsteady / quasi-steady aerodynamics
 
 | | |
 | --- | --- |
-| **Tools (planned)** | Strip theory @katzplotkin2001lowspeed; Theodorsen @theodorsen1935naca496; Wagner @wagner1925dynamic |
-| **Role** | \(B_\mathrm{aero}(U)\), damping, control and gust inputs for flutter / control |
+| **Tools (planned)** | Strip theory (Katz & Plotkin 2001); Theodorsen (NACA TR-496); Wagner (1925) |
+| **Role** | $B_\mathrm{aero}(U)$, damping, control and gust inputs for flutter / control |
 | **Report** | [`03-aero/report.typ`](03-aero/report.typ) · [PDF](https://afs-wing.heavenly.cl/reports/03-aero.pdf) |
 
 ### `04-flutter` — Flutter boundary and benchmarks
 
 | | |
 | --- | --- |
-| **Tools (planned)** | DLM @albano1969dlm + Roger RFA @roger1977rfa; **SHARPy** @delcarre2019sharpy; Goland @goland1945flutter |
-| **Role** | \(V\)–\(g\) / \(V\)–\(f\) solvers; open-loop flutter speed and frequency per wing config |
+| **Tools (planned)** | DLM (Albano & Rodden 1969) + Roger RFA; **SHARPy**; Goland benchmark |
+| **Role** | $V$–$g$ / $V$–$f$ solvers; open-loop flutter speed and frequency per wing config |
 | **Report** | [`04-flutter/report.typ`](04-flutter/report.typ) · [PDF](https://afs-wing.heavenly.cl/reports/04-flutter.pdf) |
 
 ### `05-control` — Controller comparison under the same plant
 
 | | |
 | --- | --- |
-| **Tools (planned)** | python-control / **slycot**, **CVXPY**, **acados** / **do-mpc**; @skogestad2005multivariable, @zhou1998robust |
-| **Role** | Compare LQR/LQG, \(H_\infty\), LPV, MPC, etc. on identical aeroservoelastic models |
+| **Tools (planned)** | python-control / **slycot**, **CVXPY**, **acados** / **do-mpc**; Skogestad & Postlethwaite; Zhou–Doyle–Glover |
+| **Role** | Compare LQR/LQG, $H_\infty$, LPV, MPC, etc. on identical aeroservoelastic models |
 
 | Design | Margin vs speed | Gust response |
 | --- | --- | --- |
@@ -124,10 +128,12 @@ Wing presets will live under `wings/*.yaml` (PR **1b**). Until then, the Bristol
 
 Only **modal analysis** is implemented end-to-end today; other rows are scaffolding, stubs, and reference tables.
 
+**PR #2 (planned):** Derive section $EI$, $GJ$, $\rho_A$, and shear-centre offset from CAD geometry and materials (build123d + 1-D section solver, cross-checked with CalculiX solid FE); thesis Appendix B stays reference-only.
+
 **Documented Bristol-case discrepancies** (physics baseline kept; not “fixed” to match literature):
 
-1. **\(M_{11}\) / \(M_{33}\)** — Appendix B rebuild vs printed matrix (Andalaft p.24); \(\rho_A\) caveat (p.17–18). See `02-analytical/results/validation.json`.
-2. **Actuator deflection** — \(\arctan(a_t/b_t) = 16.1^\circ\) vs Table 3 **20°** comparison (p.11). See `06-actuator/results/targets.json`.
+1. **$M_{11}$ / $M_{33}$** — Appendix B rebuild vs printed matrix (Andalaft p.24); $\rho_A$ caveat (p.17–18). See `02-analytical/results/validation.json`.
+2. **Actuator deflection** — $\arctan(a_t/b_t)$ vs Table 3 **20°** comparison (p.11). See `06-actuator/results/targets.json`.
 
 ## How it was validated (modal analysis)
 
@@ -135,7 +141,8 @@ Only **modal analysis** is implemented end-to-end today; other rows are scaffold
 - Mesh convergence monotonicity; chosen mesh vs finest (**&lt; 0.1%** on paired modes).
 - Rayleigh–Ritz \(K\) vs printed-matrix diagnostic (p.24) to four decimals; \(M\) mismatch analyzed.
 - MYSTRAN SOL 103 vs lumped beam FE (**&lt; 2%**) when `mystran` is on `PATH`.
-- Comparison CSV/MD column order and %diff convention locked in pytest.
+- Comparison CSV/MD column order and %diff convention locked in pytest (`test_structmodal.py`, 10 tests).
+- Four stage stub tests are **skipped** (`not reproduced`) until aero/flutter/control/actuator are implemented.
 - Typst reports read only generated JSON (no hand-typed frequencies).
 
 ## Build and CI

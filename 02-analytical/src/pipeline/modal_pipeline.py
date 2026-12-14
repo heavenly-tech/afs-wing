@@ -232,10 +232,8 @@ def _build_comparison_rows(
     thesis_ana_by_rr_idx = {
         row["rr_index"]: row for row in THESIS_MODAL_TABLE5["analytical_rr_ascending"]
     }
-    thesis_fe = THESIS_MODAL_TABLE5["fe_nastran"]
-
     rows: list[dict] = []
-    for label, fe_key in PAIRED_MODE_SPECS:
+    for label, _fe_key in PAIRED_MODE_SPECS:
         m_rr_reb = rr_rebuilt.mode_by_label(label)
         m_rr_prt = rr_printed.mode_by_label(label)
         m_fe_con = fe_consistent.mode_by_label(label)
@@ -253,7 +251,6 @@ def _build_comparison_rows(
         # RR printed-matrix eigenvalue index (eigenvector energy identifies the
         # true physical mode, even where thesis Table 5 wrote "possible ...").
         t_ana = thesis_ana_by_rr_idx[m_rr_prt.mode_index]
-        t_fe = thesis_fe[fe_key]
 
         rows.append(
             {
@@ -273,11 +270,8 @@ def _build_comparison_rows(
                 "mystran_mode_index": mys_mode_idx,
                 "thesis_analytical_hz": float(t_ana["hz"]),
                 "thesis_analytical_comment": t_ana["thesis_comment"],
-                "thesis_fe_hz": float(t_fe["hz"]),
-                "thesis_fe_label": t_fe["thesis_label"],
                 "diff_rr_printed_vs_thesis_ana_pct": _pct_diff(m_rr_prt.frequency_hz, t_ana["hz"]),
                 "diff_rr_rebuilt_vs_thesis_ana_pct": _pct_diff(m_rr_reb.frequency_hz, t_ana["hz"]),
-                "diff_beam_fe_vs_thesis_fe_pct": _pct_diff(m_fe_con.frequency_hz, t_fe["hz"]),
                 "diff_mystran_vs_beam_fe_lumped_pct": _pct_diff(mys_hz, m_fe_lmp.frequency_hz),
                 "diff_mystran_vs_beam_fe_consistent_pct": _pct_diff(mys_hz, m_fe_con.frequency_hz),
                 "rr_rebuilt_ge_beam_fe": bool(m_rr_reb.frequency_hz >= m_fe_con.frequency_hz),
@@ -288,27 +282,23 @@ def _build_comparison_rows(
 
 COMPARISON_CSV_COLUMNS = (
     "mode",
-    "rr_rebuilt_baseline_hz",
+    "rr_baseline_hz",
     "beam_fe_converged_hz",
     "mystran_hz",
     "thesis_analytical_hz",
     "thesis_analytical_comment",
-    "pct_diff_rr_rebuilt_vs_thesis_analytical",
-    "thesis_fe_nastran_hz",
-    "pct_diff_beam_fe_vs_thesis_fe",
+    "pct_diff_rr_baseline_vs_thesis_analytical",
     "rr_printed_diagnostic_hz",
     "pct_diff_rr_printed_vs_thesis_analytical",
 )
 
 COMPARISON_MD_HEADERS = (
     "Mode",
-    "RR rebuilt (baseline, Hz)",
+    "RR baseline (Hz)",
     "Beam FE converged (Hz)",
     "MYSTRAN (Hz)",
-    "Thesis analytical (Hz, p.13)",
-    "% diff RR rebuilt vs thesis analytical",
-    "Thesis FE Nastran (Hz, p.13)",
-    "% diff beam FE vs thesis FE",
+    "Thesis analytical ref (Hz, p.13)",
+    "% diff RR baseline vs thesis analytical",
     "RR printed matrices (diagnostic, Hz)",
     "% diff RR printed vs thesis analytical",
 )
@@ -322,14 +312,12 @@ def _write_comparison_csv(rows: list[dict], path: Path) -> None:
             writer.writerow(
                 {
                     "mode": r["mode_description"],
-                    "rr_rebuilt_baseline_hz": r["rr_rebuilt_hz"],
+                    "rr_baseline_hz": r["rr_rebuilt_hz"],
                     "beam_fe_converged_hz": r["beam_fe_hz"],
                     "mystran_hz": r["mystran_hz"],
                     "thesis_analytical_hz": r["thesis_analytical_hz"],
                     "thesis_analytical_comment": r["thesis_analytical_comment"],
-                    "pct_diff_rr_rebuilt_vs_thesis_analytical": r["diff_rr_rebuilt_vs_thesis_ana_pct"],
-                    "thesis_fe_nastran_hz": r["thesis_fe_hz"],
-                    "pct_diff_beam_fe_vs_thesis_fe": r["diff_beam_fe_vs_thesis_fe_pct"],
+                    "pct_diff_rr_baseline_vs_thesis_analytical": r["diff_rr_rebuilt_vs_thesis_ana_pct"],
                     "rr_printed_diagnostic_hz": r["rr_printed_hz"],
                     "pct_diff_rr_printed_vs_thesis_analytical": r["diff_rr_printed_vs_thesis_ana_pct"],
                 }
@@ -346,13 +334,16 @@ def _fmt_md(val: float | None, digits: int = 2, signed_pct: bool = False) -> str
 
 def _write_comparison_md(rows: list[dict], path: Path) -> None:
     headers = list(COMPARISON_MD_HEADERS)
-    aligns = ["---", "---:", "---:", "---:", "---", "---:", "---:", "---:", "---:", "---:"]
+    aligns = ["---", "---:", "---:", "---:", "---", "---:", "---:", "---:"]
     lines = [
         "| " + " | ".join(headers) + " |",
         "| " + " | ".join(aligns) + " |",
     ]
     for r in rows:
-        t_ana_cell = f"{r['thesis_analytical_hz']:.1f} ({r['thesis_analytical_comment']})"
+        t_ana_cell = (
+            f"{r['thesis_analytical_hz']:.1f} — thesis Table 5 caption: "
+            f"\"{r['thesis_analytical_comment']}\" (not energy-based mode ID)"
+        )
         vals = [
             r["mode_description"],
             _fmt_md(r["rr_rebuilt_hz"], 2),
@@ -360,15 +351,53 @@ def _write_comparison_md(rows: list[dict], path: Path) -> None:
             _fmt_md(r["mystran_hz"], 2),
             t_ana_cell,
             _fmt_md(r["diff_rr_rebuilt_vs_thesis_ana_pct"], 1, signed_pct=True),
-            _fmt_md(r["thesis_fe_hz"], 1),
-            _fmt_md(r["diff_beam_fe_vs_thesis_fe_pct"], 1, signed_pct=True),
             _fmt_md(r["rr_printed_hz"], 2),
             _fmt_md(r["diff_rr_printed_vs_thesis_ana_pct"], 1, signed_pct=True),
         ]
         lines.append("| " + " | ".join(vals) + " |")
     lines.append("")
     lines.append(_comparison_note(rows))
+    lines.extend(_thesis_nastran_reference_md_lines())
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _thesis_nastran_reference_md_lines() -> list[str]:
+    """Unpaired thesis MSC Nastran Table 5 values (reference only — do not diff vs beam FE)."""
+    fe = THESIS_MODAL_TABLE5["fe_nastran"]
+    lines = [
+        "",
+        "Thesis MSC Nastran FE (Table 5, p.13) — **reference only**; thesis row labels do not "
+        "match energy-identified 1-D modes, so these values are **not** paired to the table "
+        "above and **no** % difference vs Beam FE is reported.",
+        "",
+        "| Thesis Table 5 label | Frequency (Hz) | Note |",
+        "| --- | ---: | --- |",
+    ]
+    for key in ("1st_bending", "2nd_bending", "1st_torsion", "2nd_torsion"):
+        row = fe[key]
+        note = row["comment"] if row["comment"] else "—"
+        lines.append(f"| {row['thesis_label']} | {row['hz']:.1f} | {note} |")
+    return lines
+
+
+def _thesis_nastran_reference_payload() -> dict:
+    fe = THESIS_MODAL_TABLE5["fe_nastran"]
+    return {
+        "label": THESIS_REFERENCE_LABEL,
+        "pairing_policy": (
+            "Do not pair these thesis MSC Nastran Table 5 rows to energy-identified "
+            "1-D beam / RR modes; reference column only."
+        ),
+        "entries": [
+            {
+                "thesis_label": fe[k]["thesis_label"],
+                "frequency_hz": fe[k]["hz"],
+                "comment": fe[k]["comment"],
+                "page_ref": fe[k]["page_ref"],
+            }
+            for k in ("1st_bending", "2nd_bending", "1st_torsion", "2nd_torsion")
+        ],
+    }
 
 
 def _comparison_note(rows: list[dict]) -> str:
@@ -383,9 +412,9 @@ def _comparison_note(rows: list[dict]) -> str:
         f"with {r1['mode_description']})"
     )
     return (
-        "Note: Corrected physics (`RR rebuilt` from App. B, p.23) is the baseline, with "
-        "`Beam FE converged` and `MYSTRAN` as higher-fidelity checks. `RR printed matrices` "
-        "(thesis p.24) is a diagnostic check only. Thesis Table 5 (p.13) numbers are rough, "
+        "Note: `RR baseline` (Rayleigh–Ritz rebuilt from Appendix B, p.23) is the structural "
+        "baseline, with `Beam FE converged` and `MYSTRAN` as cross-checks. `RR printed matrices` "
+        "(thesis p.24) is a diagnostic check only. Thesis Table 5 (p.13) analytical numbers are rough, "
         "plausible reference values, not ground truth; `% diff = (model - thesis) / thesis * 100`. "
         "Rows follow ascending physical frequency (strain-energy mode ID). Thesis Table 5 "
         "(p.13) lists the same four analytical eigenvalues with tentative \"possible ...\" "
@@ -594,13 +623,12 @@ def _plot_method_comparison(rows: list[dict], out_path: Path) -> None:
 
     labels = [r["mode_description"] for r in rows]
     series = [
-        ("RR rebuilt (baseline)", [r["rr_rebuilt_hz"] for r in rows], "#1f4e79"),
+        ("RR baseline", [r["rr_rebuilt_hz"] for r in rows], "#1f4e79"),
         (f"Beam FE converged (N={CHOSEN_N_ELEMENTS})", [r["beam_fe_hz"] for r in rows], "#2e7d32"),
     ]
     if all(r["mystran_hz"] is not None for r in rows):
         series.append(("MYSTRAN SOL 103", [r["mystran_hz"] for r in rows], "#8bc34a"))
-    series.append(("Thesis analytical (p.13)", [r["thesis_analytical_hz"] for r in rows], "#e67e22"))
-    series.append(("Thesis FE Nastran (p.13)", [r["thesis_fe_hz"] for r in rows], "#c0392b"))
+    series.append(("Thesis analytical ref (p.13)", [r["thesis_analytical_hz"] for r in rows], "#e67e22"))
     series.append(("RR printed (diagnostic, p.24)", [r["rr_printed_hz"] for r in rows], "#7f8c8d"))
 
     x = np.arange(len(labels))
@@ -623,7 +651,7 @@ def _plot_method_comparison(rows: list[dict], out_path: Path) -> None:
     ax.set_xticklabels([lbl.capitalize() for lbl in labels], fontsize=9.5)
     ax.set_ylabel("Natural frequency (Hz)")
     ax.set_ylim(0, max(r["thesis_analytical_hz"] for r in rows) * 1.30)
-    ax.set_title("Modal Frequency Comparison: Corrected-Physics Baseline vs Thesis Reference Values")
+    ax.set_title("Modal Frequency Comparison: RR Baseline vs Cross-Checks and Thesis References")
     ax.grid(True, axis="y", alpha=0.25)
     ax.legend(ncol=3, fontsize=7.8, loc="upper left", frameon=True)
 
@@ -827,6 +855,10 @@ def run_all() -> dict:
     (RESULTS_DIR / "validation.json").write_text(json.dumps(validation, indent=2) + "\n", encoding="utf-8")
     _write_comparison_csv(comparison_rows, RESULTS_DIR / "comparison.csv")
     _write_comparison_md(comparison_rows, RESULTS_DIR / "comparison.md")
+    (RESULTS_DIR / "thesis_nastran_reference.json").write_text(
+        json.dumps(_thesis_nastran_reference_payload(), indent=2) + "\n",
+        encoding="utf-8",
+    )
 
     _plot_mode_shapes_fe(fe_consistent, FIGURES_DIR / "mode_shapes_fe.png")
     _plot_mode_shapes_rr(rr_rebuilt, fe_consistent, FIGURES_DIR / "mode_shapes_rr.png")
@@ -845,6 +877,11 @@ def main() -> None:
     summary = run_all()
     print(f"Stage 01 complete. Results written to {RESULTS_DIR}")
     print(f"MYSTRAN status: {summary['mystran']['status']}")
+    if os.environ.get("AFS_WING_REQUIRE_MYSTRAN") == "1" and summary["mystran"]["status"] != "ok":
+        raise SystemExit(
+            f"MYSTRAN required but status={summary['mystran']['status']!r}: "
+            f"{summary['mystran'].get('reason')}"
+        )
     print((RESULTS_DIR / "comparison.md").read_text(encoding="utf-8"))
 
 

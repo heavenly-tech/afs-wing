@@ -148,7 +148,14 @@ def main() -> None:
         _run_regeneration(tmp)
         regen_analytical = tmp / "02-analytical" / "results"
 
-        for name in ("comparison.csv", "comparison.md", "summary.json", "convergence.json", "validation.json"):
+        for name in (
+            "comparison.csv",
+            "comparison.md",
+            "summary.json",
+            "convergence.json",
+            "validation.json",
+            "thesis_nastran_reference.json",
+        ):
             if name.endswith(".csv"):
                 _compare_csv(committed_analytical / name, regen_analytical / name)
             elif name.endswith(".md"):

@@ -7,7 +7,7 @@ Entries in [`common/refs.bib`](../common/refs.bib) were checked against publishe
 | Key | Verification |
 | --- | --- |
 | `andalaft2017afs` | Matches `common/thesis_data.py` header (title, AENGM0032, Bristol 2017); thesis PDF not redistributed |
-| `theodorsen1935naca496` | NTRS 19930090935; DOI 10.1016/s0016-0032(35)92022-1 |
+| `theodorsen1935naca496` | NTRS [19930090935](https://ntrs.nasa.gov/citations/19930090935) (NACA-TR-496); Franklin Institute reprint DOI 10.1016/s0016-0032(35)92022-1 |
 | `wagner1925dynamic` | DOI 10.1002/zamm.19250050103 |
 | `roger1977rfa` | AGARD-CP-228 pp. 4.1–4.11 (bibliographic record; no DOI found) |
 | `goland1945flutter` | DOI 10.1115/1.4009489 |
@@ -18,7 +18,7 @@ Entries in [`common/refs.bib`](../common/refs.bib) were checked against publishe
 | `calculix2024solver` | http://www.calculix.de/ (planned use only) |
 | `delcarre2019sharpy` | DOI 10.21105/joss.01885 |
 | `skogestad2005multivariable` | ISBN 9780470011683 (planned control stage) |
-| `zhou1998robust` | ISBN 9780134555675 (planned control stage) |
+| `zhou1996robust` | Prentice Hall 1996; ISBN 9780134565675 per library catalogs (planned control stage) |
 
 ## Unverified, omitted from `refs.bib`
 

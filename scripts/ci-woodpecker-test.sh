@@ -5,6 +5,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 export DEBIAN_FRONTEND=noninteractive
+export AFS_WING_REQUIRE_MYSTRAN=1
 apt-get update
 apt-get install -y --no-install-recommends \
   make \

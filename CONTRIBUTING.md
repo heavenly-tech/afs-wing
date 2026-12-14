@@ -28,14 +28,14 @@ The parametric wing configuration will live under `wings/*.yaml` (planned PR **1
 
 1. Work in `05-control/` (plant from `M_rebuilt` baseline in `02-analytical`).
 2. Fill one row of the README control matrix (*Margin vs speed*, *Gust response*).
-3. Cite control texts in `common/refs.bib` (e.g. `@skogestad2005multivariable`, `@zhou1998robust`) and add a `targets.json` or results JSON.
+3. Cite control texts in `common/refs.bib` (e.g. `@skogestad2005multivariable`, `@zhou1996robust`) and add a `targets.json` or results JSON.
 4. Tests: at minimum smoke import/synthesis; document stability margins and gust metrics in `results/`.
 
 ## Pull request checklist
 
 - [ ] `make test` green; tolerances unchanged or justified in PR text.
 - [ ] `make results` and `make pdfs` (or CI equivalent).
-- [ ] New thesis/reference values labelled **comparison only**; corrected physics baseline untouched.
+- [ ] New thesis/reference values labelled **comparison only**; RR baseline untouched.
 - [ ] `common/refs.bib` updated for any new primary source (verified DOI/URL).
 - [ ] No secrets, private hostnames, or thesis PDF binaries committed.
 - [ ] PR description cites equation/page/table provenance for new numbers.

@@ -7,7 +7,7 @@
   ],
   "series": [
     {
-      "name": "RR rebuilt (baseline)",
+      "name": "RR baseline",
       "values_hz": [
         15.382108149585333,
         43.58523315478388,
@@ -25,21 +25,21 @@
       ]
     },
     {
-      "name": "Thesis analytical (p.13)",
+      "name": "MYSTRAN SOL 103",
+      "values_hz": [
+        14.97989,
+        42.53207,
+        62.77366,
+        225.3421
+      ]
+    },
+    {
+      "name": "Thesis analytical ref (p.13)",
       "values_hz": [
         16.9,
         49.7,
         79.2,
         386.5
-      ]
-    },
-    {
-      "name": "Thesis FE Nastran (p.13)",
-      "values_hz": [
-        246.7,
-        21.1,
-        250.1,
-        104.9
       ]
     },
     {

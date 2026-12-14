@@ -19,9 +19,15 @@ echo "Cloning MYSTRAN tag ${TAG} into ${WORK_DIR}/MYSTRANSolver..."
 git clone --depth 1 --branch "${TAG}" "${REPO_URL}" "${WORK_DIR}/MYSTRANSolver"
 
 echo "Configuring MYSTRAN with CMake..."
+CMAKE_C_COMPILER="${CC:-gcc}"
+CMAKE_CXX_COMPILER="${CXX:-g++}"
+CMAKE_Fortran_COMPILER="${FC:-gfortran}"
 cmake -S "${WORK_DIR}/MYSTRANSolver" -B "${WORK_DIR}/build" \
     -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_INSTALL_PREFIX="${PREFIX}"
+    -DCMAKE_INSTALL_PREFIX="${PREFIX}" \
+    -DCMAKE_C_COMPILER="${CMAKE_C_COMPILER}" \
+    -DCMAKE_CXX_COMPILER="${CMAKE_CXX_COMPILER}" \
+    -DCMAKE_Fortran_COMPILER="${CMAKE_Fortran_COMPILER}"
 
 echo "Building MYSTRAN..."
 JOBS="${CMAKE_BUILD_PARALLEL_LEVEL:-2}"

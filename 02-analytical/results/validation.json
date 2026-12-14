@@ -263,11 +263,11 @@
     }
   },
   "cross_method": {
-    "mystran_status": "not_run",
-    "mystran_reason": "mystran binary not found on PATH",
-    "mystran_root_max_disp": null,
-    "mystran_max_diff_vs_fe_lumped_pct": null,
-    "mystran_max_diff_vs_fe_consistent_paired_pct": null,
+    "mystran_status": "ok",
+    "mystran_reason": "",
+    "mystran_root_max_disp": 0.0,
+    "mystran_max_diff_vs_fe_lumped_pct": 3.1157248278743654e-05,
+    "mystran_max_diff_vs_fe_consistent_paired_pct": 0.118141689101824,
     "rr_upper_bound_all_paired": true
   }
 }

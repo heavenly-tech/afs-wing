@@ -6,11 +6,10 @@
   "access_right": "open",
   "creators": [
     {
-      "name": "Andalaft, Pablo",
-      "affiliation": "heavenly-tech",
-      "orcid": ""
+      "name": "Andalaft, Pablo"
     }
   ],
+  "version": "0.1.0",
   "keywords": [
     "aeroelasticity",
     "aeroservoelasticity",
