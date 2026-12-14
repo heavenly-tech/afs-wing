@@ -19,7 +19,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from common import wing_runtime
-from common.mode_labeling import best_mac_rr_mode, select_paired_mode_labels
+from common.mode_labeling import MAC_PAIR_MIN, best_mac_rr_mode, select_paired_mode_labels
 from common.output_paths import analytical_output_paths
 from common.thesis_data import (
     PRINTED_MATRICES,
@@ -272,6 +272,11 @@ def _resolve_rr_mode(
         )
         if m_rr is None:
             raise KeyError(f"No RR mode matched FE label {label!r}")
+        if mac < MAC_PAIR_MIN:
+            raise ValueError(
+                f"RR/FE MAC fallback for {label!r} is {mac:.4f} < {MAC_PAIR_MIN}; "
+                "refusing silent mis-pair"
+            )
         return m_rr, mac
     _, mac = best_mac_rr_mode(m_fe, (m_rr,), y_grid=y_grid, span_b=span_b, label=label)
     return m_rr, mac
@@ -819,19 +824,19 @@ def run_all() -> dict:
     rr_rebuilt = solve_rayleigh_ritz_rebuilt()
     extra_point_masses = wing_runtime.point_masses_or_default()
     if rr_rebuilt is None:
-        rr_skipped_reason = (
+        rr_comparison_skipped_reason = (
             "Rayleigh–Ritz uses clamped-root shape functions only; not supported with root_springs."
         )
         rr_for_comparison = None
     elif extra_point_masses:
-        rr_skipped_reason = (
+        rr_comparison_skipped_reason = (
             "Comparison table skips RR when wing config lists point_masses: masses are lumped "
             "into the 4-DOF Rayleigh–Ritz M matrix, but MAC pairing against the full FE spectrum "
             "is unreliable (use beam FE / MYSTRAN for ad-hoc point masses)."
         )
         rr_for_comparison = None
     else:
-        rr_skipped_reason = None
+        rr_comparison_skipped_reason = None
         rr_for_comparison = rr_rebuilt
     rr_printed = solve_rayleigh_ritz_printed() if legacy and rr_rebuilt is not None else None
     if legacy and rr_printed is not None and rr_rebuilt is not None:
@@ -940,7 +945,7 @@ def run_all() -> dict:
             else (
                 {"M_rebuilt_spd": bool(np.all(np.linalg.eigvalsh(rr_rebuilt.M) > 0.0))}
                 if rr_rebuilt is not None
-                else {"skipped_reason": rr_skipped_reason}
+                else {"skipped_reason": rr_comparison_skipped_reason}
             )
         ),
         "cross_method": {
@@ -954,7 +959,6 @@ def run_all() -> dict:
             )
             if rr_rebuilt is not None
             else None,
-            **({"rr_skipped_reason": rr_skipped_reason} if rr_skipped_reason else {}),
         },
     }
 
@@ -979,6 +983,11 @@ def run_all() -> dict:
         },
         "rayleigh_ritz": {
             **(
+                {"comparison_skipped_reason": rr_comparison_skipped_reason}
+                if rr_comparison_skipped_reason
+                else {}
+            ),
+            **(
                 {
                     "rebuilt": {
                         "M": rr_rebuilt.M.tolist(),
@@ -999,7 +1008,7 @@ def run_all() -> dict:
                     },
                 }
                 if rr_rebuilt is not None
-                else {"rebuilt": None, "skipped_reason": rr_skipped_reason}
+                else {"rebuilt": None}
             ),
             **(
                 {

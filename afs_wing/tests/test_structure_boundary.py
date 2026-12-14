@@ -99,4 +99,6 @@ def test_root_springs_pipeline_skips_rr_without_traceback(tmp_path: Path) -> Non
     assert result.status == "ok"
     summary = __import__("json").loads((out_dir / "results/summary.json").read_text())
     assert summary["rayleigh_ritz"]["rebuilt"] is None
-    assert "root_springs" in (summary["rayleigh_ritz"].get("skipped_reason") or "").lower()
+    assert "root_springs" in (
+        summary["rayleigh_ritz"].get("comparison_skipped_reason") or ""
+    ).lower()

@@ -4,19 +4,25 @@
 #let geom = data.inputs.geometry
 #let sections = data.inputs.sections
 #let act = data.inputs.actuator
-#let fe_thesis = data.inputs.thesis_fe_model
+#let legacy_thesis = "thesis_fe_model" in data.inputs
+#let fe_thesis = if legacy_thesis { data.inputs.thesis_fe_model } else { none }
 #let cmp_rows = data.comparison_table
 #let val = data.validation
 #let conv = data.convergence
-#let rr_reb = data.rayleigh_ritz.rebuilt
-#let rr_prt = data.rayleigh_ritz.printed
+#let rr_reb = if "rebuilt" in data.rayleigh_ritz { data.rayleigh_ritz.rebuilt } else { none }
+#let rr_prt = if "printed" in data.rayleigh_ritz { data.rayleigh_ritz.printed } else { none }
+#let rr_cmp_skip = if "comparison_skipped_reason" in data.rayleigh_ritz {
+  data.rayleigh_ritz.comparison_skipped_reason
+} else { none }
 #let spectrum = data.beam_fe.spectrum_first_8
 #let mys = data.mystran
-#let m11_bd = val.rayleigh_ritz_matrices.m11_breakdown
-#let m33_bd = val.rayleigh_ritz_matrices.m33_breakdown
-#let rho_diag = val.rayleigh_ritz_matrices.implied_rho_a_scaling_diagnostic
-#let th_ref = data.thesis_reference.flutter
-#let th_nastran = json("results/thesis_nastran_reference.json")
+#let m11_bd = if legacy_thesis { val.rayleigh_ritz_matrices.m11_breakdown } else { none }
+#let m33_bd = if legacy_thesis { val.rayleigh_ritz_matrices.m33_breakdown } else { none }
+#let rho_diag = if legacy_thesis {
+  val.rayleigh_ritz_matrices.implied_rho_a_scaling_diagnostic
+} else { none }
+#let th_ref = if "thesis_reference" in data { data.thesis_reference.flutter } else { none }
+#let th_nastran = if legacy_thesis { json("results/thesis_nastran_reference.json") } else { none }
 
 #show: report.with(
   title: "Rayleigh–Ritz and beam FE modal analysis",
@@ -30,11 +36,14 @@ This report documents the **modal analysis** capability of afs-wing: a verified 
 
 *Binding modelling policy:*
 - *Thesis numbers are rough, plausible reference values, NOT ground truth.* We never tune structural or aerodynamic parameters to match thesis outputs.
-- *RR baseline:* For modal analysis the baseline is the 4-mode Rayleigh-Ritz model *rebuilt* from the thesis Appendix B section table ($M_"rebuilt"$, computed $M_(11) = #fmt(m11_bd.total_rebuilt, digits: 4)$), paired with converged 1-D Beam FE and MYSTRAN SOL 103 as cross-checks. Solving the thesis-printed $M$/$K$ matrices (thesis p.24) is retained strictly as a "reproduce the thesis arithmetic" diagnostic.
-- *Baseline decision carried forward:* Later stages (Stages 02–04) use $M_"rebuilt"$ (RR baseline) as the structural basis; thesis-reported downstream numbers (such as open-loop flutter at #fmt(th_ref.open_loop_flutter_speed_ms, digits: 1) m/s and #fmt(th_ref.open_loop_flutter_freq_hz, digits: 1) Hz; #th_ref.open_loop_flutter_speed_ref, #th_ref.open_loop_flutter_freq_ref) serve strictly as a comparison column.
+- *RR baseline:* When the wing preset matches the Bristol thesis case, the baseline is the 4-mode Rayleigh-Ritz model *rebuilt* from Appendix B ($M_"rebuilt"$), paired with converged 1-D Beam FE and MYSTRAN SOL 103. Other presets use the same comparison layout without thesis-only diagnostics.
+#if legacy_thesis [
+  - *Baseline decision carried forward:* Later stages (Stages 02–04) use $M_"rebuilt"$ (RR baseline) as the structural basis; thesis-reported downstream numbers (such as open-loop flutter at #fmt(th_ref.open_loop_flutter_speed_ms, digits: 1) m/s and #fmt(th_ref.open_loop_flutter_freq_hz, digits: 1) Hz; #th_ref.open_loop_flutter_speed_ref, #th_ref.open_loop_flutter_freq_ref) serve strictly as a comparison column.
+]
 
 All computed numbers in this report are loaded directly from generated files (`results/summary.json`, which embeds `results/validation.json` and `results/convergence.json`) produced by `02-analytical/run.py` (imports FE/MYSTRAN from `01-structure/src/structure/`). Numbers taken from the original thesis are explicitly labelled with their thesis page reference.
 
+#if legacy_thesis [
 = Thesis reference
 
 The original wing is an unswept, untapered #geom.airfoil cantilever wing of semi-span $b = #fmt(geom.span_b, digits: 2)$ m and chord $c = #fmt(geom.chord_c, digits: 2)$ m, sized for a #geom.wind_tunnel_ft ft wind tunnel with no tunnel wall effects modelled (thesis p.10, p.23). Its spar structure is divided into three equal spanwise sections (inner, middle, outer), with a #fmt(geom.g_chord_fraction * 100, digits: 0)% chord trailing-edge control surface spanning $y = #fmt(geom.ysr, digits: 2)$ m to $#fmt(geom.yst, digits: 2)$ m and an internal actuator point mass $m_A = #fmt(act.mass_kg, digits: 2)$ kg located at $(x_A, y_A) = (#fmt(act.x_m, digits: 2), #fmt(act.y_m, digits: 2))$ m (thesis p.10–12, p.23).
@@ -70,6 +79,7 @@ The thesis built two structural models (thesis p.6–8, p.11–13):
 The thesis itself reports two critical structural caveats:
 1. In the Discussion (thesis p.17–18), the author notes that sectional density $rho_A$ in the analytical model was miscalculated, unlinking the analytical and FE models.
 2. On thesis p.13, the Nastran FE modal run is noted as failing to capture the expected torsional modes cleanly (exhibiting leading-edge spar and trailing-edge motion instead).
+]
 
 = Method
 
@@ -90,11 +100,23 @@ Four independent structural formulations are implemented across `02-analytical/s
 
 == Cross-method modal comparison
 
-*Reference status:* The thesis Table 5 frequencies (p.13) are rough, plausible reference values—not ground truth—and our models are never tuned to match them. The table below places the RR baseline, Beam FE / MYSTRAN cross-checks, and thesis analytical reference values (with `% diff` only vs the 4-DOF RR analytical reference—not vs thesis MSC Nastran FE, which is listed separately in `results/thesis_nastran_reference.json` without row pairing).
+#if legacy_thesis [
+  *Reference status:* The thesis Table 5 frequencies (p.13) are rough, plausible reference values—not ground truth—and our models are never tuned to match them. The table below places the RR baseline, Beam FE / MYSTRAN cross-checks, and thesis analytical reference values (with `% diff` only vs the 4-DOF RR analytical reference—not vs thesis MSC Nastran FE, which is listed separately in `results/thesis_nastran_reference.json` without row pairing).
+] else [
+  *Reference status:* Cross-method rows pair shape-labelled `1st torsion`, `1st bending`, `2nd torsion`, and `2nd bending` modes from the converged beam FE spectrum.
+]
 
-Eigenvector energy analysis of the rebuilt Rayleigh-Ritz baseline, the converged 1-D Beam FE model, MYSTRAN, and the printed-matrix diagnostic shows that the wing's fundamental mode is *1st torsion* rather than 1st bending, because the torsional rigidity $G J$ (#fmt(sections.at(0).gj, digits: 1)–#fmt(sections.at(1).gj, digits: 1) N m#super[2]/rad, thesis values p.23) is small compared to the bending rigidity $E I$ (#fmt(sections.at(0).ei, digits: 0)–#fmt(sections.at(1).ei, digits: 0) N m#super[2], thesis values p.23). In the rebuilt RR baseline, the four ascending modes are: mode 1 at #fmt(rr_reb.modes.at(0).frequency_hz) Hz (#rr_reb.modes.at(0).mode_label, bending strain energy #fmt(rr_reb.modes.at(0).se_bending_pct, digits: 1)%), mode 2 at #fmt(rr_reb.modes.at(1).frequency_hz) Hz (#rr_reb.modes.at(1).mode_label, #fmt(rr_reb.modes.at(1).se_bending_pct, digits: 1)%), mode 3 at #fmt(rr_reb.modes.at(2).frequency_hz) Hz (#rr_reb.modes.at(2).mode_label, #fmt(rr_reb.modes.at(2).se_bending_pct, digits: 1)%), and mode 4 at #fmt(rr_reb.modes.at(3).frequency_hz) Hz (#rr_reb.modes.at(3).mode_label, #fmt(rr_reb.modes.at(3).se_bending_pct, digits: 1)%).
+#if rr_reb != none and legacy_thesis [
+  Eigenvector energy analysis of the rebuilt Rayleigh-Ritz baseline, the converged 1-D Beam FE model, MYSTRAN, and the printed-matrix diagnostic shows that the wing's fundamental mode is *1st torsion* rather than 1st bending, because the torsional rigidity $G J$ (#fmt(sections.at(0).gj, digits: 1)–#fmt(sections.at(1).gj, digits: 1) N m#super[2]/rad, thesis values p.23) is small compared to the bending rigidity $E I$ (#fmt(sections.at(0).ei, digits: 0)–#fmt(sections.at(1).ei, digits: 0) N m#super[2], thesis values p.23). In the rebuilt RR baseline, the four ascending modes are: mode 1 at #fmt(rr_reb.modes.at(0).frequency_hz) Hz (#rr_reb.modes.at(0).mode_label, bending strain energy #fmt(rr_reb.modes.at(0).se_bending_pct, digits: 1)%), mode 2 at #fmt(rr_reb.modes.at(1).frequency_hz) Hz (#rr_reb.modes.at(1).mode_label, #fmt(rr_reb.modes.at(1).se_bending_pct, digits: 1)%), mode 3 at #fmt(rr_reb.modes.at(2).frequency_hz) Hz (#rr_reb.modes.at(2).mode_label, #fmt(rr_reb.modes.at(2).se_bending_pct, digits: 1)%), and mode 4 at #fmt(rr_reb.modes.at(3).frequency_hz) Hz (#rr_reb.modes.at(3).mode_label, #fmt(rr_reb.modes.at(3).se_bending_pct, digits: 1)%). Rayleigh–Ritz modes with kinetic bending share in the 63–68% band (below the 70% `bending` / above the 30% `torsion` cut) are reported as `coupled` while remaining paired by nodal-line / KE fraction rules.
+]
 
-Thesis Table 5 (p.13, thesis values) prints the four analytical eigenvalues from highest to lowest frequency with tentative `"possible ..."` descriptions (#fmt(cmp_rows.at(3).thesis_analytical_hz, digits: 1) Hz #cmp_rows.at(3).thesis_analytical_comment, #fmt(cmp_rows.at(2).thesis_analytical_hz, digits: 1) Hz #cmp_rows.at(2).thesis_analytical_comment, #fmt(cmp_rows.at(1).thesis_analytical_hz, digits: 1) Hz #cmp_rows.at(1).thesis_analytical_comment, #fmt(cmp_rows.at(0).thesis_analytical_hz, digits: 1) Hz #cmp_rows.at(0).thesis_analytical_comment). In the comparison table below, rows follow ascending physical frequency (`1st torsion`, `1st bending`, `2nd torsion`, `2nd bending`); parentheses show the thesis's tentative label on the *same* printed-matrix eigenvalue (often swapped vs energy-based type).
+#if legacy_thesis [
+  Thesis Table 5 (p.13, thesis values) prints the four analytical eigenvalues from highest to lowest frequency with tentative `"possible ..."` descriptions (#fmt(cmp_rows.at(3).thesis_analytical_hz, digits: 1) Hz #cmp_rows.at(3).thesis_analytical_comment, #fmt(cmp_rows.at(2).thesis_analytical_hz, digits: 1) Hz #cmp_rows.at(2).thesis_analytical_comment, #fmt(cmp_rows.at(1).thesis_analytical_hz, digits: 1) Hz #cmp_rows.at(1).thesis_analytical_comment, #fmt(cmp_rows.at(0).thesis_analytical_hz, digits: 1) Hz #cmp_rows.at(0).thesis_analytical_comment). In the comparison table below, rows follow ascending physical frequency (`1st torsion`, `1st bending`, `2nd torsion`, `2nd bending`); parentheses show the thesis's tentative label on the *same* printed-matrix eigenvalue (often swapped vs energy-based type).
+]
+
+#if rr_cmp_skip != none [
+  *Rayleigh–Ritz comparison skipped:* #rr_cmp_skip
+]
 
 #figure(
   {
@@ -118,10 +140,12 @@ Thesis Table 5 (p.13, thesis values) prints the four analytical eigenvalues from
         fmt(r.rr_rebuilt_hz, digits: 2),
         fmt(r.beam_fe_hz, digits: 2),
         if r.mystran_hz == none { "not run" } else { fmt(r.mystran_hz, digits: 2) },
-        fmt(r.thesis_analytical_hz, digits: 1) + " — thesis caption: \"" + r.thesis_analytical_comment + "\"",
-        fmt_pct(r.diff_rr_rebuilt_vs_thesis_ana_pct, digits: 1),
-        fmt(r.rr_printed_hz, digits: 2),
-        fmt_pct(r.diff_rr_printed_vs_thesis_ana_pct, digits: 1),
+        if r.thesis_analytical_hz == none { "—" } else {
+          fmt(r.thesis_analytical_hz, digits: 1) + " — thesis caption: \"" + r.thesis_analytical_comment + "\""
+        },
+        if r.diff_rr_rebuilt_vs_thesis_ana_pct == none { "—" } else { fmt_pct(r.diff_rr_rebuilt_vs_thesis_ana_pct, digits: 1) },
+        if r.rr_printed_hz == none { "—" } else { fmt(r.rr_printed_hz, digits: 2) },
+        if r.diff_rr_printed_vs_thesis_ana_pct == none { "—" } else { fmt_pct(r.diff_rr_printed_vs_thesis_ana_pct, digits: 1) },
       )).flatten(),
     )
   },
@@ -255,6 +279,7 @@ At the chosen mesh $N = #conv.chosen_n_elements$, the maximum relative frequency
   caption: [Beam FE frequency convergence (left) and relative change against the finest mesh $N = #conv.finest_n_elements$ (right), showing all four paired modes below the 0.1% threshold at $N = #conv.chosen_n_elements$.],
 )
 
+#if legacy_thesis [
 == (c) First-principles explanation of the Rayleigh-Ritz mass-matrix discrepancy
 
 Rebuilding $K$ from Appendix B $E I$ and $G J$ with the thesis Eq. 4–7 assumed modes reproduces every nonzero entry of the thesis-printed matrix $K$ (thesis p.24) *exactly* when rounded to four decimal places after scaling by $10^4$ (matching MATLAB `format short`; unrounded max relative difference on the small torsional block is #fmt(val.rayleigh_ritz_matrices.K_rebuilt_vs_printed.max_rel_diff_nonzero * 100, digits: 2)%, rounded max relative difference #fmt(val.rayleigh_ritz_matrices.K_rebuilt_vs_printed.max_rel_diff_rounded * 100, digits: 4)%). This confirms our assumed-mode definitions, section boundaries, and integration conventions match the thesis exactly.
@@ -330,6 +355,7 @@ To test whether the thesis error could be explained by a single uniform scaling 
 These two implied factors *disagree substantially* ($alpha_(11) = #fmt(rho_diag.m11_implied_factor, digits: 4)$ vs $alpha_(33) = #fmt(rho_diag.m33_implied_factor, digits: 4)$, $|alpha_(11) - alpha_(33)| = #fmt(rho_diag.abs_factor_difference, digits: 4)$). Therefore, the thesis mass-matrix discrepancy was *not* a simple uniform scaling of $rho_A$ across all sections: $M_(11)$ weights sections by $c (y/b)^4$ (dominated by the outer section), whereas $M_(33)$ weights sections by $integral_0^c (x - x_f)^2 dif x dot (y/b)^2$ (nearly equal middle and outer shares, and directly sensitive to the chordwise inertia distribution about $x_f$). The original thesis code therefore differed in a section-dependent way and/or in its chordwise rotational inertia calculation. Accordingly, we never back-fit $rho_A$ to match p.24; we retain the Appendix B rebuilt matrix $M_"rebuilt"$ as our baseline.
 
 Finally, solving the thesis-printed 4-digit matrices directly (arithmetic diagnostic) yields #fmt(rr_prt.modes.at(0).frequency_hz, digits: 2), #fmt(rr_prt.modes.at(1).frequency_hz, digits: 2), #fmt(rr_prt.modes.at(2).frequency_hz, digits: 2), and #fmt(rr_prt.modes.at(3).frequency_hz, digits: 2) Hz compared to thesis Table 5 ascending eigenvalues #fmt(cmp_rows.at(0).thesis_analytical_hz, digits: 1), #fmt(cmp_rows.at(1).thesis_analytical_hz, digits: 1), #fmt(cmp_rows.at(2).thesis_analytical_hz, digits: 1), and #fmt(cmp_rows.at(3).thesis_analytical_hz, digits: 1) Hz (thesis p.13); the highest mode shifts by #fmt_pct(cmp_rows.at(3).diff_rr_printed_vs_thesis_ana_pct, digits: 1) because the small diagonal entry $M_(44) = #fmt(rr_prt.M.at(3).at(3), digits: 4)$ makes the highest eigenvalue highly sensitive to 4-decimal printing truncation.
+]
 
 == (d) Cross-method checks (MYSTRAN SOL 103 and Rayleigh-Ritz upper bound)
 
@@ -339,11 +365,15 @@ Finally, solving the thesis-printed 4-digit matrices directly (arithmetic diagno
   MYSTRAN SOL 103 was not run (`status =` #raw(mys.status): #mys.reason). The deck writer remains verified in the test suite.
 ]
 
-Because the 4-mode Rayleigh-Ritz displacement space is a strict subspace of the continuous 1-D Euler-Bernoulli + St-Venant beam, every rebuilt RR natural frequency must bound the corresponding converged consistent Beam FE frequency from above ($f_"RR" >= f_"FE"$). This upper-bound condition holds for all four paired modes (`rr_upper_bound_all_paired` = #if val.cross_method.rr_upper_bound_all_paired [`true`] else [`false`]): the 2-term bending basis $(y/b)^2, (y/b)^3$ overestimates 1st bending by only #fmt((cmp_rows.at(1).rr_rebuilt_hz / cmp_rows.at(1).beam_fe_hz - 1) * 100, digits: 1)% but stiffens 2nd bending by #fmt((cmp_rows.at(3).rr_rebuilt_hz / cmp_rows.at(3).beam_fe_hz - 1) * 100, digits: 1)%, which is expected for a low-order monomial basis that cannot satisfy zero tip bending moment and shear simultaneously on a mode with an interior inflection node.
+#if rr_reb != none [
+  Because the 4-mode Rayleigh-Ritz displacement space is a strict subspace of the continuous 1-D Euler-Bernoulli + St-Venant beam, every rebuilt RR natural frequency must bound the corresponding converged consistent Beam FE frequency from above ($f_"RR" >= f_"FE"$). This upper-bound condition holds for all four paired modes (`rr_upper_bound_all_paired` = #if val.cross_method.rr_upper_bound_all_paired [`true`] else [`false`]): the 2-term bending basis $(y/b)^2, (y/b)^3$ overestimates 1st bending by only #fmt((cmp_rows.at(1).rr_rebuilt_hz / cmp_rows.at(1).beam_fe_hz - 1) * 100, digits: 1)% but stiffens 2nd bending by #fmt((cmp_rows.at(3).rr_rebuilt_hz / cmp_rows.at(3).beam_fe_hz - 1) * 100, digits: 1)%, which is expected for a low-order monomial basis that cannot satisfy zero tip bending moment and shear simultaneously on a mode with an interior inflection node.
+]
 
-== (e) Why results do not match the thesis Nastran FE model
+#if legacy_thesis [
+  == (e) Why results do not match the thesis Nastran FE model
 
-The thesis MSC Nastran FE frequencies in `results/thesis_nastran_reference.json` (e.g. #fmt(th_nastran.entries.at(0).frequency_hz, digits: 1) Hz labeled “#th_nastran.entries.at(0).thesis_label”, Table 5, p.13) come from a #(fe_thesis.total_elements)-element 2-D shell model of skin, spars, and ribs whose spar chordwise positions, rib count and spacing, and component material assignments (aluminium vs polyester) are omitted from the thesis text (p.11–12). That shell model therefore cannot be rebuilt without inventing geometry and materials. Furthermore, the thesis itself reports that its FE torsional modes were poorly captured (p.13) and that the analytical $rho_A$ values were miscalculated (p.17–18), severing consistency between the thesis's own analytical and FE models. Those shell-model values are listed as reference only and are *not* row-paired to our energy-identified 1-D modes (no % diff vs beam FE).
+  The thesis MSC Nastran FE frequencies in `results/thesis_nastran_reference.json` (e.g. #fmt(th_nastran.entries.at(0).frequency_hz, digits: 1) Hz labeled “#th_nastran.entries.at(0).thesis_label”, Table 5, p.13) come from a #(fe_thesis.total_elements)-element 2-D shell model of skin, spars, and ribs whose spar chordwise positions, rib count and spacing, and component material assignments (aluminium vs polyester) are omitted from the thesis text (p.11–12). That shell model therefore cannot be rebuilt without inventing geometry and materials. Furthermore, the thesis itself reports that its FE torsional modes were poorly captured (p.13) and that the analytical $rho_A$ values were miscalculated (p.17–18), severing consistency between the thesis's own analytical and FE models. Those shell-model values are listed as reference only and are *not* row-paired to our energy-identified 1-D modes (no % diff vs beam FE).
+]
 
 = Gaps and assumptions
 
@@ -352,8 +382,10 @@ The following modelling assumptions apply for modal analysis:
   - #item
 ]
 
-Baseline decision carried forward:
-- *RR baseline for Stages 02–04*: Later stages use the rebuilt Appendix B mass matrix $M_"rebuilt"$ (with converged 1-D Beam FE as a cross-check) as the structural baseline. Thesis-reported aeroelastic and control outputs (e.g., #fmt(th_ref.open_loop_flutter_speed_ms, digits: 1) m/s and #fmt(th_ref.open_loop_flutter_freq_hz, digits: 1) Hz; thesis reference only) serve strictly as a comparison column, while the thesis-printed $M$/$K$ (p.24) is retained only as an arithmetic diagnostic.
+#if legacy_thesis [
+  Baseline decision carried forward:
+  - *RR baseline for Stages 02–04*: Later stages use the rebuilt Appendix B mass matrix $M_"rebuilt"$ (with converged 1-D Beam FE as a cross-check) as the structural baseline. Thesis-reported aeroelastic and control outputs (e.g., #fmt(th_ref.open_loop_flutter_speed_ms, digits: 1) m/s and #fmt(th_ref.open_loop_flutter_freq_hz, digits: 1) Hz; thesis reference only) serve strictly as a comparison column, while the thesis-printed $M$/$K$ (p.24) is retained only as an arithmetic diagnostic.
+]
 
 Remaining open gaps:
 - *Unreproducible 3-D shell FE*: because rib layout, spar chordwise stations, and component material assignments are absent from the thesis (p.11–12), 3-D shell validation is not possible from the thesis document alone.

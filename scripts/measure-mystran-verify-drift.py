@@ -101,7 +101,7 @@ def main() -> None:
     if worst:
         p, c, r = worst
         print(f"  worst_abs path={p} committed={c:.6f} regen={r:.6f}")
-    suggested = max(0.05, max_abs + 1e-3)
+    suggested = max(1e-4, max_abs + 1e-6)
     print(f"  suggested_MYSTRAN_HZ_ATOL={suggested:.4f}")
 
 

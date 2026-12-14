@@ -13,8 +13,16 @@ lumped nodal mass matrices (for direct cross-verification with MYSTRAN CONM2).
 from __future__ import annotations
 
 from dataclasses import dataclass
+import logging
 import math
+import warnings
 from typing import Literal, Sequence
+
+logger = logging.getLogger(__name__)
+
+# Clamp a root spring when k_spring >= fraction × local beam stiffness (12 EI/le³, 4 EI/le, GJ/le).
+# kw=ks=1e9→1.368 Hz converged; 1e10+ ill-conditions full pencil — fraction 0.5 clamps above ~1e10.
+STIFF_SPRING_TO_BEAM_RATIO = 0.5
 
 import numpy as np
 from scipy.linalg import eigh
@@ -366,17 +374,60 @@ def _mode_vectors_svd(
     return vecs
 
 
-def _filter_physical_eigenvalues(evals: np.ndarray) -> np.ndarray:
-    """Drop spurious negative λ from stiff generalized pencils (platform/BLAS dependent)."""
+def _eigenvalue_scale(evals: np.ndarray, K: np.ndarray, M: np.ndarray) -> float:
+    """Reference scale for negative-λ thresholds (not ‖K‖, which grows with stiff springs)."""
+    positive = evals[evals > 0.0]
+    if positive.size:
+        return float(np.min(positive))
+    diag_ratio = np.diag(K) / np.maximum(np.diag(M), 1e-30)
+    positive_diag = diag_ratio[diag_ratio > 0.0]
+    if positive_diag.size:
+        return float(np.min(positive_diag))
+    raise ValueError("Cannot set eigenvalue noise floor: no positive λ or diag(K)/diag(M)")
+
+
+def _root_spring_reference_stiffness(
+    y_nodes: np.ndarray,
+    sections: Sequence[WingSection],
+) -> tuple[float, float, float]:
+    """Cantilever root stiffness scales for w, w', θ (N/m, N·m/rad, N·m/rad)."""
+    le = float(y_nodes[1] - y_nodes[0])
+    if le <= 0.0:
+        raise ValueError("non-positive root element length")
+    ei = float(sections[0].ei)
+    gj = float(sections[0].gj)
+    k_w = 12.0 * ei / (le**3)
+    k_slope = 4.0 * ei / le
+    k_theta = gj / le
+    return k_w, k_slope, k_theta
+
+
+def _filter_physical_eigenvalues(
+    evals: np.ndarray,
+    *,
+    K: np.ndarray,
+    M: np.ndarray,
+) -> np.ndarray:
+    """Drop numerical noise negatives; raise on genuinely indefinite pencils."""
     evals = np.asarray(evals, dtype=float)
     if evals.size == 0:
         return evals
-    max_lam = float(np.max(evals))
-    if max_lam <= 0.0:
-        raise ValueError(f"No positive eigenvalue in beam FE spectrum (max={max_lam})")
-    eps_rel = 1e-10
-    floor = -eps_rel * max_lam
-    physical = evals[evals >= floor]
+    scale = _eigenvalue_scale(evals, K, M)
+    noise_floor = -1e-10 * scale
+    indefinite_floor = -1e-6 * scale
+    for lam in evals:
+        if lam < indefinite_floor:
+            raise ValueError(
+                f"Indefinite beam FE stiffness (λ={lam:.6g} below {indefinite_floor:.6g}); "
+                "check boundary springs or section data"
+            )
+        if lam < 0.0:
+            warnings.warn(
+                f"Beam FE generalized eigenvalue {lam:.6g} Hz-scale below zero (noise floor "
+                f"{noise_floor:.6g}); treating as zero",
+                stacklevel=3,
+            )
+    physical = evals[evals >= noise_floor]
     return np.maximum(physical, 0.0)
 
 
@@ -387,7 +438,7 @@ def _generalized_eigh(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Solve K v = λ M v; use eigvals_only when full eigh misorders stiff root-spring modes."""
     evals_raw = eigh(K.copy(), M.copy(), eigvals_only=True, check_finite=False)
-    evals_ref = _filter_physical_eigenvalues(evals_raw)
+    evals_ref = _filter_physical_eigenvalues(evals_raw, K=K, M=M)
     n_avail = min(n_modes, len(evals_ref))
     evals_ref = evals_ref[:n_avail]
     evals_try, vecs = eigh(K.copy(), M.copy(), check_finite=False)
@@ -426,13 +477,46 @@ def _solve_clamped_system(
 
     # Root DOFs per node: 0 = w (bending translation), 1 = w' (slope), 2 = theta (torsion).
     use_full_system_springs = not clamped and springs is not None
+    root_spring_clamp: set[int] = set()
     if clamped:
         free = np.arange(3, ndof)
     elif use_full_system_springs:
-        K[0, 0] += float(springs.k_bending_transverse_nm)
-        K[1, 1] += float(springs.k_bending_slope_nm_rad)
-        K[2, 2] += float(springs.k_torsion_nm_rad)
-        free = np.arange(0, ndof)
+        sections = wing_runtime.sections_or_default()
+        k_w_ref, k_slope_ref, k_theta_ref = _root_spring_reference_stiffness(y_nodes, sections)
+        for dof, k_spring, name, k_ref in (
+            (0, float(springs.k_bending_transverse_nm), "bending_transverse", k_w_ref),
+            (1, float(springs.k_bending_slope_nm_rad), "bending_slope", k_slope_ref),
+            (2, float(springs.k_torsion_nm_rad), "torsion", k_theta_ref),
+        ):
+            if k_spring >= STIFF_SPRING_TO_BEAM_RATIO * max(float(k_ref), 1e-30):
+                root_spring_clamp.add(dof)
+                logger.warning(
+                    "Root spring k_%s=%.6g exceeds %.2g× beam scale %.6g; treating DOF %d as clamped",
+                    name,
+                    k_spring,
+                    STIFF_SPRING_TO_BEAM_RATIO,
+                    k_ref,
+                    dof,
+                )
+            else:
+                K[dof, dof] += k_spring
+        if root_spring_clamp == {0, 1, 2}:
+            free = np.arange(3, ndof)
+            use_full_system_springs = False
+        elif root_spring_clamp:
+            clamped_root = sorted(root_spring_clamp)
+            free = np.array(
+                [i for i in range(ndof) if i >= 3 or i not in root_spring_clamp],
+                dtype=int,
+            )
+            use_full_system_springs = False
+            logger.warning(
+                "Root spring(s) clamped at DOFs %s; solving reduced cantilever (%d free DOFs)",
+                clamped_root,
+                len(free),
+            )
+        else:
+            free = np.arange(0, ndof)
     else:  # pragma: no cover
         free = np.arange(3, ndof)
 

@@ -16,8 +16,8 @@ COMMITTED_SUMMARY = ROOT / "02-analytical" / "results" / "summary.json"
 
 COMPUTED_RTOL = 1e-5
 COMPUTED_ATOL = 1e-9
-MYSTRAN_RTOL = float(os.environ.get("AFS_WING_VERIFY_MYSTRAN_RTOL", "1e-4"))
-MYSTRAN_HZ_ATOL = float(os.environ.get("AFS_WING_VERIFY_MYSTRAN_HZ_ATOL", "0.05"))
+MYSTRAN_RTOL = float(os.environ.get("AFS_WING_VERIFY_MYSTRAN_RTOL", "1e-6"))
+MYSTRAN_HZ_ATOL = float(os.environ.get("AFS_WING_VERIFY_MYSTRAN_HZ_ATOL", "1e-4"))
 
 
 def _load_committed_summary() -> dict:

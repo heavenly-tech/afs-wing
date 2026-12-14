@@ -65,12 +65,27 @@ def _ordinal_label(kind: str, i: int) -> str:
     return f"{_ORDINALS.get(i, f'{i}th')} {kind}"
 
 
+def _nodal_pool_kind(m: LabeledMode) -> str:
+    """Assign a coupled mode to the bending or torsion pool (nodal lines tied at 0/0 use KE/SE)."""
+    wn = int(m.w_interior_nodes)
+    tn = int(m.theta_interior_nodes)
+    if wn < tn:
+        return "bending"
+    if tn < wn:
+        return "torsion"
+    if m.character == "bending":
+        return "bending"
+    if m.character == "torsion":
+        return "torsion"
+    return "bending" if float(m.ke_bending_fraction) >= 0.5 else "torsion"
+
+
 def _bending_candidate(m: LabeledMode) -> bool:
     if m.character == "torsion":
         return False
     if m.character == "bending":
         return True
-    return int(m.w_interior_nodes) <= int(m.theta_interior_nodes)
+    return _nodal_pool_kind(m) == "bending"
 
 
 def _torsion_candidate(m: LabeledMode) -> bool:
@@ -78,7 +93,10 @@ def _torsion_candidate(m: LabeledMode) -> bool:
         return False
     if m.character == "torsion":
         return True
-    return int(m.theta_interior_nodes) < int(m.w_interior_nodes)
+    return _nodal_pool_kind(m) == "torsion"
+
+
+MAC_PAIR_MIN = 0.8
 
 
 def relabel_modes_by_shape(modes: Sequence[T]) -> tuple[T, ...]:
@@ -217,15 +235,26 @@ def select_paired_mode_labels(
     needed_t = [_ordinal_label("torsion", i) for i in range(1, torsion_count + 1)]
     present = {m.mode_label for m in relabeled}
     order: list[str] = []
+    missing: list[str] = []
     for n in range(max(bending_count, torsion_count)):
         if n < torsion_count:
             lbl = needed_t[n]
             if lbl in present:
                 order.append(lbl)
+            else:
+                missing.append(lbl)
         if n < bending_count:
             lbl = needed_b[n]
             if lbl in present:
                 order.append(lbl)
+            else:
+                missing.append(lbl)
+    if missing:
+        raise ValueError(
+            "Paired comparison requires shape-based labels "
+            f"{needed_t + needed_b} but missing after relabel: {missing}; "
+            f"present={[m.mode_label for m in relabeled]}"
+        )
     return order
 
 

@@ -10,7 +10,13 @@ PDFS := $(addprefix $(PDF_DIR)/,$(addsuffix .pdf,$(STAGES)))
 .PHONY: all test results pdfs pdf verify-artifacts clean schema-check wing-doc wing-pipeline wing-pdfs-staged
 
 ifneq ($(strip $(WING)),)
+ifneq ($(findstring /,$(WING)),)
+WING_YAML := $(WING).yaml
+WING_SLUG := $(notdir $(basename $(WING)))
+else
 WING_YAML := wings/$(WING).yaml
+WING_SLUG := $(WING)
+endif
 all: schema-check test wing-pipeline wing-pdfs-staged verify-wing-thesis
 else
 all: test results pdfs verify-artifacts
@@ -41,16 +47,16 @@ wing-pipeline:
 	@test -f "$(WING_YAML)" || (echo "missing $(WING_YAML)"; exit 1)
 	$(PYTHON) -m afs_wing $(WING_YAML)
 
-WING_STAGE_ROOT := build/$(WING)/structure_modal
+WING_STAGE_ROOT := build/$(WING_SLUG)/structure_modal
 
 wing-pdfs-staged:
 	@test -f $(WING_STAGE_ROOT)/results/summary.json || (echo "run wing-pipeline first"; exit 1)
-	mkdir -p build/$(WING)/pdfs
+	mkdir -p build/$(WING_SLUG)/pdfs
 	cp -f 02-analytical/report.typ $(WING_STAGE_ROOT)/report.typ
 	rm -rf $(WING_STAGE_ROOT)/common
 	cp -a common $(WING_STAGE_ROOT)/common
 	$(TYPST) compile --root $(WING_STAGE_ROOT) --input build_date=$(BUILD_DATE) \
-		$(WING_STAGE_ROOT)/report.typ build/$(WING)/pdfs/02-analytical.pdf
+		$(WING_STAGE_ROOT)/report.typ build/$(WING_SLUG)/pdfs/02-analytical.pdf
 
 $(PDF_DIR):
 	mkdir -p $(PDF_DIR)

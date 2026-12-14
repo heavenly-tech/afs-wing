@@ -64,7 +64,15 @@ MYSTRAN executable: built via `scripts/ensure-mystran.sh` (open-source MYSTRAN, 
 
 ### MYSTRAN artifact drift (verify, not beam FE cross-check)
 
-Woodpecker CI exports `AFS_WING_VERIFY_MYSTRAN_RTOL=1e-4` and `AFS_WING_VERIFY_MYSTRAN_HZ_ATOL=0.05` (defaults in `scripts/verify-generated-artifacts.py` match). `scripts/measure-mystran-verify-drift.py` compares regenerated vs git-HEAD `mystran_hz` leaves after `make all`. At commit **`510e89b`**, measured verify drift was **`0.000` Hz** on **Linux/aarch64** (macmini) and **Linux/x86_64**; **`0.05` Hz** absolute tolerance is margin above that measurement. See [`docs/REPRODUCIBILITY.md`](REPRODUCIBILITY.md).
+Woodpecker CI exports `AFS_WING_VERIFY_MYSTRAN_RTOL=1e-6` and `AFS_WING_VERIFY_MYSTRAN_HZ_ATOL=1e-4` (defaults in `scripts/verify-generated-artifacts.py` match). `scripts/measure-mystran-verify-drift.py` compares regenerated vs git-HEAD `mystran_hz` leaves after `make all`; cite the **`max_abs_hz`** line from CI at the **current git HEAD**. See [`docs/REPRODUCIBILITY.md`](REPRODUCIBILITY.md).
+
+### Modal pairing, RR skip, and root springs
+
+- **Shape labels:** Paired rows (`1st torsion` … `2nd bending`) come from nodal-line pools; coupled modes with tied `w`/`θ` nodal counts use the kinetic bending fraction (`common/mode_labeling.py`). Missing ordinals raise instead of skipping table rows.
+- **RR comparison skip:** `summary.json` → `rayleigh_ritz.comparison_skipped_reason` when the comparison table omits RR (`root_springs`, or `point_masses`); the Typst report prints the same string. `rebuilt` is `null` only when RR cannot run (springs).
+- **MAC fallback:** Label-first RR pairing; if the label is absent, MAC pairing requires `MAC_PAIR_MIN = 0.8` (`common/mode_labeling.py`).
+- **Stiff root springs:** Springs above `0.5×` local beam scales (`12 EI/le³`, `4 EI/le`, `GJ/le`) are treated as clamped DOFs with a log warning (`structure/beam_fe.py`).
+- **RR `character`:** Kinetic bending share between 30% and 70% is reported as `coupled` (e.g. ~63–68% on some thesis RR modes) while remaining in the paired comparison.
 
 ## Uniform-beam validation parameters
 

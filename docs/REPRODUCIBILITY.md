@@ -20,9 +20,8 @@ Constants at the top of `scripts/verify-generated-artifacts.py`:
 | Class | `rtol` | `atol` | Applies to |
 | --- | ---: | ---: | --- |
 | **Computed physical** | `1e-5` | `1e-9` | Hz, masses, stiffness, solver scalars (not derived metrics). |
-| **MYSTRAN physical** | `1e-4` | `0.05` Hz (override `AFS_WING_VERIFY_MYSTRAN_HZ_ATOL`) | Every regenerated-vs-**git HEAD** `mystran_hz` leaf (see below). Woodpecker runs `scripts/measure-mystran-verify-drift.py` after `make all` (before `verify-generated-artifacts`) and prints `max_abs_hz` / `max_rel`. **Measured verify drift (commit `510e89b`):** `max_abs_hz = 0.000` Hz on both **Linux/aarch64** (macmini) and **Linux/x86_64** (12 `mystran_hz` leaves); **`0.05` Hz** is the absolute margin above that measurement. Verify checks MYSTRAN **reproducibility**, not the larger MYSTRAN-vs–beam-FE cross-method gap (~0.27 Hz on paired `2nd bending`). |
-| **Computed derived metric** | `1e-5` | see below | Percent / error / difference fields on computed inputs. |
-| **MYSTRAN derived metric** | `1e-5` | see below | Same field shapes when MYSTRAN participates (path or series name contains `mystran`). |
+| **MYSTRAN physical** | `1e-6` | `1e-4` Hz (override `AFS_WING_VERIFY_MYSTRAN_*`) | Every regenerated-vs-**git HEAD** `mystran_hz` leaf (see below). Woodpecker runs `scripts/measure-mystran-verify-drift.py` after `make all` (before `verify-generated-artifacts`) and prints `max_abs_hz` / `max_rel`. Cite the measured drift from the **current git HEAD** CI line (`max_abs_hz` on linux/arm64 and x86_64); **`1e-4` Hz** absolute tolerance is the margin above that measurement (RTOL `1e-6`). Verify checks MYSTRAN **reproducibility**, not the larger MYSTRAN-vs–beam-FE cross-method gap (~0.27 Hz on paired `2nd bending`). |
+| **Derived metrics** (`*_pct`, `rel_error`, `diff_*`, `*_vs_*`) | `1e-5` | see §Derived metrics | Percent / error / difference leaves on computed inputs; same rule when the JSON path names `mystran`. |
 | **Normalized shapes** | `1e-5` | `1e-5` | Any `*_normalized` mode-shape ordinate in `figure_data` (e.g. `w_normalized`, `theta_normalized`, `twist_c_half_normalized`). |
 | **Thesis literals** | `0` | `0` | `thesis_analytical_hz`, `thesis_reference`, `modal_table5`, etc. (exact). |
 
@@ -48,11 +47,6 @@ For each compared float, `verify-generated-artifacts.py` accepts a pair when **e
 - `02-analytical/results/comparison.csv` — same `mystran_hz` column.
 - `02-analytical/results/summary.json` — `comparison[]` / spectrum rows with `mystran_hz`, plus MYSTRAN entries in `figure_data` series named with `mystran`.
 - README frequency block — `mystran_hz` cells parsed with the same class.
-
-| **Computed derived metric** | `1e-5` | see below | Percent / error / difference fields on computed inputs. |
-| **MYSTRAN derived metric** | `1e-5` | see below | Same field shapes when MYSTRAN participates (path or series name contains `mystran`). |
-| **Normalized shapes** | `1e-5` | `1e-5` | Any `*_normalized` mode-shape ordinate in `figure_data` (e.g. `w_normalized`, `theta_normalized`, `twist_c_half_normalized`). |
-| **Thesis literals** | `0` | `0` | `thesis_analytical_hz`, `thesis_reference`, `modal_table5`, etc. (exact). |
 
 ### Derived metrics (error propagation, one rule)
 
