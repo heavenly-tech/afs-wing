@@ -362,7 +362,8 @@
       "rr_rebuilt_mode_label": "1st torsion",
       "comparison_slot": "1st torsion",
       "pairing_status": "identified",
-      "pairing_reason": null
+      "pairing_reason": null,
+      "coupled_display": null
     },
     {
       "mode_description": "1st bending: coupled, 62% bending",
@@ -390,7 +391,8 @@
       "rr_rebuilt_mode_label": "coupled_1",
       "comparison_slot": "1st bending",
       "pairing_status": "not_identifiable",
-      "pairing_reason": "No mode with KE-bending fraction \u2265 70% for 1st bending (strong coupling in this spectrum)"
+      "pairing_reason": "No mode with KE-bending fraction \u2265 70% for 1st bending (strong coupling in this spectrum)",
+      "coupled_display": "coupled, 62% bending"
     },
     {
       "mode_description": "2nd torsion",
@@ -418,7 +420,8 @@
       "rr_rebuilt_mode_label": "2nd torsion",
       "comparison_slot": "2nd torsion",
       "pairing_status": "identified",
-      "pairing_reason": null
+      "pairing_reason": null,
+      "coupled_display": null
     },
     {
       "mode_description": "2nd bending: coupled, 50% bending",
@@ -446,7 +449,8 @@
       "rr_rebuilt_mode_label": "coupled_2",
       "comparison_slot": "2nd bending",
       "pairing_status": "not_identifiable",
-      "pairing_reason": "No mode with KE-bending fraction \u2265 70% for 2nd bending (strong coupling in this spectrum)"
+      "pairing_reason": "No mode with KE-bending fraction \u2265 70% for 2nd bending (strong coupling in this spectrum)",
+      "coupled_display": "coupled, 50% bending"
     }
   ]
 }
