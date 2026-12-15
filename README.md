@@ -8,7 +8,7 @@ Implemented today: **modal analysis** (Rayleigh–Ritz, 1-D coupled beam FE, MYS
 
 | Case | Config | Modal | Aero / flutter | Control | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Bristol AFS cantilever wing | `wings/thesis.yaml` (PR **1b**) | **Implemented** | Planned | Planned | Inputs in [`common/thesis_data.py`](common/thesis_data.py) until YAML lands; thesis numbers are **rough references**, not ground truth |
+| Bristol AFS cantilever wing | [`wings/thesis.yaml`](wings/thesis.yaml) | **Implemented** | Planned | Planned | Legacy YAML preset reproducing committed modal results; thesis numbers are **rough references**, not ground truth |
 | Goland uniform wing | `wings/goland.yaml` (planned) | Planned | Planned | — | Benchmark Goland (1945) |
 | (add benchmarks) | `wings/*.yaml` | — | — | — | See [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 
@@ -21,11 +21,11 @@ Policy for all cases: build from stated physics; **never tune** to match literat
 | Mode | RR baseline (Hz) | Beam FE (Hz) | MYSTRAN (Hz) | Thesis analytical ref (Hz) | % diff vs thesis |
 | --- | ---: | ---: | ---: | --- | ---: |
 | 1st torsion | 15.38 | 14.98 | 14.98 | 16.9 — thesis Table 5 caption: "possible 1st bending" (not energy-based mode ID) | -9.0% |
-| 1st bending | 43.59 | 42.53 | 42.53 | 49.7 — thesis Table 5 caption: "possible 1st torsion" (not energy-based mode ID) | -12.3% |
+| 1st bending: coupled, 62.3% bending | 43.59 | 42.53 | 42.53 | 49.7 — thesis Table 5 caption: "possible 1st torsion" (not energy-based mode ID) | -12.3% |
 | 2nd torsion | 80.08 | 62.79 | 62.77 | 79.2 — thesis Table 5 caption: "possible 2nd bending" (not energy-based mode ID) | +1.1% |
-| 2nd bending | 347.16 | 225.61 | 225.34 | 386.5 — thesis Table 5 caption: "possible 2nd torsion" (not energy-based mode ID) | -10.2% |
+| 2nd bending: coupled, 50.4% bending | 347.16 | 225.61 | 225.34 | 386.5 — thesis Table 5 caption: "possible 2nd torsion" (not energy-based mode ID) | -10.2% |
 
-Note: `RR baseline` (Rayleigh–Ritz rebuilt from Appendix B, p.23) is the structural baseline, with `Beam FE converged` and `MYSTRAN` as cross-checks. `RR printed matrices` (thesis p.24) is a diagnostic check only. Thesis Table 5 (p.13) analytical numbers are rough, plausible reference values, not ground truth; `% diff = (model - thesis) / thesis * 100`. Rows follow ascending physical frequency (strain-energy mode ID). Thesis Table 5 (p.13) lists the same four analytical eigenvalues with tentative "possible ..." labels that often disagree with energy-based type (e.g. 16.9 Hz called possible 1st bending is paired here with 1st torsion; 49.7 Hz called possible 1st torsion with 1st bending). Each thesis value is matched to the printed-matrix eigenvalue index (parentheses = thesis wording).
+Note: `RR baseline` (Rayleigh–Ritz rebuilt from Appendix B, p.23) is the structural baseline, with `Beam FE converged` and `MYSTRAN` as cross-checks. `RR printed matrices` (thesis p.24) is a diagnostic check only. Thesis Table 5 (p.13) analytical numbers are rough, plausible reference values, not ground truth; `% diff = (model - thesis) / thesis * 100`. Rows follow ascending physical frequency (strain-energy mode ID). Thesis Table 5 (p.13) lists the same four analytical eigenvalues with tentative "possible ..." labels that often disagree with energy-based type (e.g. 16.9 Hz called possible 1st bending is paired here with 1st torsion; 79.2 Hz called possible 2nd bending with 2nd torsion). Each thesis value is matched to the printed-matrix eigenvalue index (parentheses = thesis wording).
 
 *Generated from `02-analytical/results/comparison.md` by `make results`; do not edit by hand.*
 <!-- results:frequency-table:end -->
@@ -112,7 +112,22 @@ Repository folders are numbered for build order; names below describe **what eac
 | **Role** | Deflection and rate limits fed back into closed-loop flutter / gust cases |
 | **Report** | [`06-actuator/report.typ`](06-actuator/report.typ) · [PDF](https://afs-wing.heavenly.cl/reports/06-actuator.pdf) |
 
-Wing presets will live under `wings/*.yaml` (PR **1b**). Until then, the Bristol case uses [`common/thesis_data.py`](common/thesis_data.py). PDFs are not committed; CI and `make pdfs` write `build/pdfs/`.
+## Configure your wing
+
+Wing presets live under [`wings/*.yaml`](wings/). Copy [`wings/template.yaml`](wings/template.yaml) (placeholders must be filled — validation rejects `REPLACE_ME`), see [`docs/WING-CONFIG.md`](docs/WING-CONFIG.md).
+
+| Preset | Role |
+| --- | --- |
+| [`wings/thesis.yaml`](wings/thesis.yaml) | **Legacy** Bristol Appendix B lumped beam inputs ($\rho_A$ erroneous per thesis p.17–18); reproduces PR #1 modal results |
+
+```bash
+make all WING=thesis    # build/<name>/ staged pipeline + Typst PDFs + drift checks
+python3 scripts/export_wing_schema.py   # refresh schemas/wing.schema.json after schema edits
+```
+
+`build/<name>/manifest.json` stores per-stage input hashes; aero / flutter / control / actuator stages are present but **not implemented** (`not_implemented` JSON).
+
+Without `WING=`, `make all` still uses committed `02-analytical/results/` from [`common/thesis_data.py`](common/thesis_data.py). PDFs are not committed; CI and `make pdfs` write `build/pdfs/`.
 
 ## Capability status
 
@@ -182,7 +197,7 @@ bash scripts/ensure-mystran.sh && set -a && . ./.woodpecker-path.env && set +a
 make all
 ```
 
-**Outputs:** `02-analytical/results/comparison.md`, `build/pdfs/*.pdf`, README frequency block. **Drift check:** `make all` runs `scripts/verify-generated-artifacts.py`; numeric tolerances are in [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md). Without `mystran` locally, one pytest skips; CI builds MYSTRAN.
+**Outputs:** `02-analytical/results/comparison.md`, `build/pdfs/*.pdf`, README frequency block. **Drift check:** `make all` runs `scripts/verify-generated-artifacts.py` (`MYSTRAN` Hz: `rtol=1e-6`, `atol=3e-4` Hz default via `AFS_WING_VERIFY_MYSTRAN_*` (see cross-arch spread in [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md)); Woodpecker prints measured regen-vs-HEAD `max_abs_hz` at the current HEAD—see [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md)). Custom wings: `make all WING=tests/fixtures/wings/fake_test` (PDF under `build/fake_test/pdfs/`). Without `mystran` locally, one pytest skips; CI builds MYSTRAN.
 
 ## References and bibliography
 

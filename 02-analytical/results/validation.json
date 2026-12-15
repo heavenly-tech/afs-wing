@@ -12,59 +12,57 @@
       {
         "mode": "1",
         "analytical_hz": 45.29207610044563,
-        "beam_fe_hz": 45.29207742811267,
-        "rel_error_pct": 2.931345076846151e-06
+        "beam_fe_hz": 45.29207613395574,
+        "rel_error_pct": 7.398669900725913e-08
       },
       {
         "mode": "2",
         "analytical_hz": 283.840595836557,
-        "beam_fe_hz": 283.8405968614998,
-        "rel_error_pct": 3.610980415987204e-07
+        "beam_fe_hz": 283.84059696207726,
+        "rel_error_pct": 3.9653252116541183e-07
       },
       {
         "mode": "3",
         "analytical_hz": 794.7618872531233,
-        "beam_fe_hz": 794.761912254581,
-        "rel_error_pct": 3.1457796535276573e-06
+        "beam_fe_hz": 794.7619119785534,
+        "rel_error_pct": 3.1110487904382384e-06
       }
     ],
     "torsion": [
       {
         "mode": "1",
         "analytical_hz": 28.777161083053343,
-        "beam_fe_hz": 28.77748224311906,
-        "rel_error_pct": 0.001116024144250371
+        "beam_fe_hz": 28.777482105534474,
+        "rel_error_pct": 0.0011155460408505769
       },
       {
         "mode": "2",
         "analytical_hz": 86.33148324916003,
-        "beam_fe_hz": 86.34015103312123,
-        "rel_error_pct": 0.010040119357366838
+        "beam_fe_hz": 86.34015108802147,
+        "rel_error_pct": 0.0100401829497421
       },
       {
         "mode": "3",
         "analytical_hz": 143.88580541526673,
-        "beam_fe_hz": 143.9259354238809,
-        "rel_error_pct": 0.027890178950141488
+        "beam_fe_hz": 143.92593644146348,
+        "rel_error_pct": 0.027890886165542958
       }
     ],
-    "max_abs_error_pct_bending": 3.1457796535276573e-06,
-    "max_abs_error_pct_torsion": 0.027890178950141488,
-    "max_abs_error_pct_all": 0.027890178950141488
+    "max_abs_error_pct_bending": 3.1110487904382384e-06,
+    "max_abs_error_pct_torsion": 0.027890886165542958,
+    "max_abs_error_pct_all": 0.027890886165542958
   },
   "mesh_convergence": {
     "chosen_n_elements": 96,
     "finest_n_elements": 192,
     "all_first_4_ascending_monotonic": true,
-    "all_monotonic": false,
+    "all_monotonic": true,
     "all_monotonic_from_n6": true,
     "chosen_vs_finest_pct": {
-      "1st torsion": 0.0002323683965756787,
-      "1st bending": 0.0006798829131338673,
-      "2nd torsion": 0.004308927641386068,
-      "2nd bending": 0.0439749908766953
+      "1st torsion": 0.00020826970830122057,
+      "2nd torsion": 0.004311940327809997
     },
-    "max_chosen_vs_finest_pct": 0.0439749908766953
+    "max_chosen_vs_finest_pct": 0.004311940327809997
   },
   "rayleigh_ritz_matrices": {
     "K_rebuilt_vs_printed": {
@@ -267,7 +265,7 @@
     "mystran_reason": "",
     "mystran_root_max_disp": 0.0,
     "mystran_max_diff_vs_fe_lumped_pct": 3.1157248278743654e-05,
-    "mystran_max_diff_vs_fe_consistent_paired_pct": 0.118141689101824,
+    "mystran_max_diff_vs_fe_consistent_paired_pct": 0.11814167203785052,
     "rr_upper_bound_all_paired": true
   }
 }

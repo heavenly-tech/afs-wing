@@ -26,13 +26,10 @@ import numpy as np
 from pyNastran.bdf.bdf import BDF
 from pyNastran.bdf.case_control_deck import CaseControlDeck
 
-from common.thesis_data import (
-    ACTUATOR_MASS_POINT,
-    WING_GEOMETRY,
-    WING_SECTIONS,
-    WingSection,
-)
-from .beam_fe import assemble_beam_fe
+from common import wing_runtime
+from common.mode_labeling import count_interior_sign_changes, relabel_modes_by_shape
+from common.thesis_data import WingSection
+from .beam_fe import assemble_beam_fe, validate_beam_mesh_nodes, _resolve_fe_kwargs
 
 
 @dataclass(frozen=True)
@@ -89,26 +86,37 @@ def write_mystran_deck(
     deck_path: str | Path,
     n_elements: int = 96,
     n_modes: int = 10,
-    sections: Sequence[WingSection] = WING_SECTIONS,
-    span_b: float = WING_GEOMETRY["span_b"],
-    chord_c: float = WING_GEOMETRY["chord_c"],
-    actuator_mass: float = ACTUATOR_MASS_POINT["mass_kg"],
-    actuator_x: float = ACTUATOR_MASS_POINT["x_m"],
-    actuator_y: float = ACTUATOR_MASS_POINT["y_m"],
+    sections: Sequence[WingSection] | None = None,
+    span_b: float | None = None,
+    chord_c: float | None = None,
+    actuator_mass: float | None = None,
+    actuator_x: float | None = None,
+    actuator_y: float | None = None,
 ) -> tuple[Path, np.ndarray]:
     """Write a MYSTRAN SOL 103 BDF deck using pyNastran and return (path, y_nodes)."""
-    if n_elements < 6 or n_elements % 6 != 0:
-        raise ValueError(
-            "n_elements must be a multiple of 6 so section boundaries (0.5, 1.0 m) "
-            "and actuator location (0.75 m) are exact GRID nodes"
+    if wing_runtime.boundary_type() != "clamped":
+        raise NotImplementedError(
+            "MYSTRAN deck generation supports clamped roots only; root_springs are not yet implemented"
         )
+    sections, span_b, chord_c, actuator_mass, actuator_x, actuator_y = _resolve_fe_kwargs(
+        sections=sections,
+        span_b=span_b,
+        chord_c=chord_c,
+        actuator_mass=actuator_mass,
+        actuator_x=actuator_x,
+        actuator_y=actuator_y,
+    )
 
     deck_path = Path(deck_path)
     deck_path.parent.mkdir(parents=True, exist_ok=True)
 
-    y_nodes = np.linspace(0.0, span_b, n_elements + 1)
+    y_nodes = validate_beam_mesh_nodes(
+        n_elements,
+        sections=sections,
+        span_b=span_b,
+    )
     node_a_idx = int(np.argmin(np.abs(y_nodes - actuator_y)))
-    if abs(y_nodes[node_a_idx] - actuator_y) > 1e-12:
+    if actuator_mass > 0.0 and abs(y_nodes[node_a_idx] - actuator_y) > 1e-12:
         raise ValueError(f"Actuator y={actuator_y} is not a GRID node on this mesh")
 
     model = BDF(debug=False)
@@ -183,6 +191,22 @@ def write_mystran_deck(
             actuator_mass,
             cid=0,
             X=[d_a, 0.0, 0.0],
+            I=[0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        )
+
+    for pm in wing_runtime.point_masses_or_default():
+        nid = int(np.argmin(np.abs(y_nodes - pm.y_m)))
+        if abs(y_nodes[nid] - pm.y_m) > 1e-12:
+            raise ValueError(f"Point mass {pm.label!r} y={pm.y_m} is not a GRID node on this mesh")
+        sec_p = sections[_section_index_for_midpoint(pm.y_m, sections)]
+        d_p = pm.x_m - sec_p.xf
+        eid += 1
+        model.add_conm2(
+            eid,
+            nid + 1,
+            pm.mass_kg,
+            cid=0,
+            X=[d_p, 0.0, 0.0],
             I=[0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         )
 
@@ -269,12 +293,12 @@ def run_mystran_modal(
     work_dir: str | Path,
     n_elements: int = 96,
     n_modes: int = 10,
-    sections: Sequence[WingSection] = WING_SECTIONS,
-    span_b: float = WING_GEOMETRY["span_b"],
-    chord_c: float = WING_GEOMETRY["chord_c"],
-    actuator_mass: float = ACTUATOR_MASS_POINT["mass_kg"],
-    actuator_x: float = ACTUATOR_MASS_POINT["x_m"],
-    actuator_y: float = ACTUATOR_MASS_POINT["y_m"],
+    sections: Sequence[WingSection] | None = None,
+    span_b: float | None = None,
+    chord_c: float | None = None,
+    actuator_mass: float | None = None,
+    actuator_x: float | None = None,
+    actuator_y: float | None = None,
     mystran_bin: str | None = None,
     timeout_s: int = 60,
 ) -> MystranResult:
@@ -447,6 +471,8 @@ def run_mystran_modal(
                 mode_label=label,
             )
         )
+
+    modes = relabel_modes_by_shape(tuple(modes))
 
     return MystranResult(
         available=True,

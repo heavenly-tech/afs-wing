@@ -1,0 +1,77 @@
+# Synthetic regression preset (not a physical wing design).
+meta:
+  name: fake_test
+  description: Minimal three-section cantilever for schema/pipeline unit tests.
+  author: afs-wing test harness
+planform:
+  span_m: 0.3
+  root_chord_m: 0.1
+  tip_chord_m: 0.1
+  sweep_deg: 0.0
+  dihedral_deg: 0.0
+  twist_distribution:
+    - {y_m: 0.0, twist_deg: 0.0}
+    - {y_m: 0.3, twist_deg: 0.0}
+airfoil:
+  - {y_m: 0.0, naca_code: "0012"}
+spars:
+  - x_over_c: 0.3
+    y_start_m: 0.0
+    y_end_m: 0.1
+    material_ref: test_mat
+    section:
+      type: prescribed_beam_section
+      ei_nm2: 50.0
+      gj_nm2_rad: 5.0
+      flexural_axis_x_m: 0.03
+      rho_a_kg_m2: 0.05
+  - x_over_c: 0.3
+    y_start_m: 0.1
+    y_end_m: 0.2
+    material_ref: test_mat
+    section:
+      type: prescribed_beam_section
+      ei_nm2: 60.0
+      gj_nm2_rad: 6.0
+      flexural_axis_x_m: 0.03
+      rho_a_kg_m2: 0.06
+  - x_over_c: 0.3
+    y_start_m: 0.2
+    y_end_m: 0.3
+    material_ref: test_mat
+    section:
+      type: prescribed_beam_section
+      ei_nm2: 55.0
+      gj_nm2_rad: 5.5
+      flexural_axis_x_m: 0.03
+      rho_a_kg_m2: 0.055
+ribs: []
+skin:
+  thickness_m: 0.0
+  material_ref: test_mat
+materials:
+  test_mat:
+    E_pa: 7.0e10
+    rho_kg_m3: 2700.0
+    nu: 0.33
+point_masses: []
+control_surface:
+  hinge_x_over_c: 0.6
+  y_start_m: 0.05
+  y_end_m: 0.25
+  chord_fraction: 0.25
+actuator:
+  mass_kg: 0.01
+  x_m: 0.04
+  y_m: 0.1
+boundary:
+  type: clamped
+flow:
+  rho_kg_m3: 1.225
+  u_min_m_s: 0.0
+  u_max_m_s: 30.0
+  mach_max: 0.15
+analysis:
+  beam_n_elements: 6
+  n_modes: 10
+  run_mystran: false

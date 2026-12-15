@@ -62,6 +62,18 @@ Thesis-printed `M`, structural `K` (×10⁴ scaling), and aero coefficient block
 
 MYSTRAN executable: built via `scripts/ensure-mystran.sh` (open-source MYSTRAN, not thesis input).
 
+### MYSTRAN artifact drift (verify, not beam FE cross-check)
+
+Woodpecker CI exports `AFS_WING_VERIFY_MYSTRAN_RTOL=1e-6` and `AFS_WING_VERIFY_MYSTRAN_HZ_ATOL=3e-4` (default in `scripts/verify-generated-artifacts.py`; see cross-arch spread in [`docs/REPRODUCIBILITY.md`](REPRODUCIBILITY.md)). `scripts/measure-mystran-verify-drift.py` compares **16** regenerated vs git-HEAD `mystran_hz` leaves after `make all`; cite the **`max_abs_hz`** line from CI at the **current git HEAD**. See [`docs/REPRODUCIBILITY.md`](REPRODUCIBILITY.md).
+
+### Modal pairing, RR skip, and root springs
+
+- **Shape labels (KE strict):** Modes are relabelled in ascending frequency using kinetic-energy (KE) shares only: ≥70% KE bending → `Nth bending`, ≥70% KE torsion → `Nth torsion`, otherwise `coupled_N`. Comparison slots (`1st torsion` … `2nd bending`) map to those labels when identifiable; strong coupling yields `coupled, X% bending` display text with no silent row drop (`common/mode_labeling.py`). Thesis numbers never override computed labels.
+- **RR comparison skip:** `summary.json` → `rayleigh_ritz.comparison_skipped_reason` when the comparison table omits RR (`root_springs`, or `point_masses`); the Typst report prints the same string (wording matches `modal_pipeline.py`). `rebuilt` is `null` only when RR cannot run (springs).
+- **MAC fallback:** Label-first RR pairing; if the label is absent, MAC pairing requires `MAC_PAIR_MIN = 0.8` (`common/mode_labeling.py`, exported for docs/tests). Printed-matrix RR modes on the thesis preset can show **63–68% KE bending** (coupled character) while still pairing by label when `emit_rr_printed_matrix_diagnostics` is enabled.
+- **Stiff root springs:** `STIFF_SPRING_CLAMP_RATIO = 1e8` times local beam scales (`12 EI/le³`, `4 EI/le`, `GJ/le`) treats a DOF as clamped. Stiff-but-physical ratios use a diagonal-equilibrated generalized eigen solve on the full root-spring pencil (`structure/beam_fe.py`).
+- **RR `character`:** Kinetic bending share between 30% and 70% is reported as `coupled` (e.g. ~63–68% on some thesis RR modes) while remaining in the paired comparison.
+
 ## Uniform-beam validation parameters
 
 Inner-section `EI`, `GJ`, `ρ_A`, and `c` substituted uniformly for code verification; frequencies from closed-form Euler–Bernoulli / St–Venant formulas (`02-analytical/src/analytical/analytical.py`). Not the Bristol wing case.

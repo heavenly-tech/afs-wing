@@ -19,6 +19,8 @@ from typing import Sequence
 import numpy as np
 from scipy.linalg import eigh
 
+from common import wing_runtime
+from common.mode_labeling import count_interior_sign_changes, relabel_modes_by_shape
 from common.thesis_data import (
     ACTUATOR_MASS_POINT,
     PRINTED_MATRICES,
@@ -26,6 +28,26 @@ from common.thesis_data import (
     WING_SECTIONS,
     WingSection,
 )
+
+
+def _rr_inputs(
+    sections: Sequence[WingSection] | None,
+    span_b: float | None,
+    chord_c: float | None,
+    actuator_mass: float | None,
+    actuator_x: float | None,
+    actuator_y: float | None,
+) -> tuple[Sequence[WingSection], float, float, float, float, float]:
+    geom = wing_runtime.geometry_or_default()
+    act = wing_runtime.actuator_or_default()
+    return (
+        wing_runtime.sections_or_default() if sections is None else sections,
+        float(span_b if span_b is not None else geom["span_b"]),
+        float(chord_c if chord_c is not None else geom["chord_c"]),
+        float(actuator_mass if actuator_mass is not None else act["mass_kg"]),
+        float(actuator_x if actuator_x is not None else act["x_m"]),
+        float(actuator_y if actuator_y is not None else act["y_m"]),
+    )
 
 
 @dataclass(frozen=True)
@@ -41,6 +63,8 @@ class RayleighRitzMode:
     dominant_type: str           # "bending" or "torsion"
     character: str               # "bending", "torsion", or "coupled"
     mode_label: str              # e.g. "1st torsion", "1st bending", ...
+    w_interior_nodes: int = 0
+    theta_interior_nodes: int = 0
 
 
 @dataclass(frozen=True)
@@ -82,14 +106,17 @@ def _int_y_pow(power: int, y0: float, y1: float, span_b: float) -> float:
 
 
 def build_rayleigh_ritz_matrices(
-    sections: Sequence[WingSection] = WING_SECTIONS,
-    span_b: float = WING_GEOMETRY["span_b"],
-    chord_c: float = WING_GEOMETRY["chord_c"],
-    actuator_mass: float = ACTUATOR_MASS_POINT["mass_kg"],
-    actuator_x: float = ACTUATOR_MASS_POINT["x_m"],
-    actuator_y: float = ACTUATOR_MASS_POINT["y_m"],
+    sections: Sequence[WingSection] | None = None,
+    span_b: float | None = None,
+    chord_c: float | None = None,
+    actuator_mass: float | None = None,
+    actuator_x: float | None = None,
+    actuator_y: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Build exact 4x4 Rayleigh-Ritz mass M and stiffness K (thesis Eq. 4-7)."""
+    sections, span_b, chord_c, actuator_mass, actuator_x, actuator_y = _rr_inputs(
+        sections, span_b, chord_c, actuator_mass, actuator_x, actuator_y
+    )
     K = np.zeros((4, 4), dtype=float)
     M = np.zeros((4, 4), dtype=float)
 
@@ -131,13 +158,29 @@ def build_rayleigh_ritz_matrices(
                     * _int_y_pow(y_powers[i] + y_powers[j], y0, y1, span_b)
                 )
 
+    def _add_pm(mass: float, x_m: float, y_m: float) -> None:
+        if mass <= 0.0:
+            return
+        xf_loc = None
+        for sec in sections:
+            if sec.y_start <= y_m <= sec.y_end:
+                xf_loc = sec.xf
+                break
+        if xf_loc is None:
+            raise ValueError(f"Point mass y={y_m} does not fall within any section")
+        xi_a = y_m / span_b
+        d_a = x_m - xf_loc
+        phi_a = np.array([xi_a**2, xi_a**3, xi_a * d_a, (xi_a**2) * d_a], dtype=float)
+        nonlocal M
+        M += mass * np.outer(phi_a, phi_a)
+
     if actuator_mass > 0.0:
         if actuator_xf is None:
             raise ValueError(f"Actuator y={actuator_y} does not fall within any section")
-        xi_a = actuator_y / span_b
-        d_a = actuator_x - actuator_xf
-        phi_a = np.array([xi_a**2, xi_a**3, xi_a * d_a, (xi_a**2) * d_a], dtype=float)
-        M += actuator_mass * np.outer(phi_a, phi_a)
+        _add_pm(actuator_mass, actuator_x, actuator_y)
+
+    for pm in wing_runtime.point_masses_or_default():
+        _add_pm(pm.mass_kg, pm.x_m, pm.y_m)
 
     # Enforce exact symmetry against floating-point noise
     M = 0.5 * (M + M.T)
@@ -146,9 +189,11 @@ def build_rayleigh_ritz_matrices(
 
 
 def _classify_rr_modes(M: np.ndarray, K: np.ndarray, evals: np.ndarray, evecs: np.ndarray) -> tuple[RayleighRitzMode, ...]:
-    """Classify each 4-DOF RR mode by bending vs torsion energy."""
-    order_counts = {"bending": 0, "torsion": 0}
-    ordinals = {1: "1st", 2: "2nd", 3: "3rd", 4: "4th"}
+    """Classify each 4-DOF RR mode; relabel using w/theta nodal-line counts."""
+    geom = wing_runtime.geometry_or_default()
+    span_b = float(geom["span_b"])
+    y_grid = np.linspace(0.0, span_b, 97)
+    xi = y_grid / span_b
     modes: list[RayleighRitzMode] = []
 
     for idx in range(len(evals)):
@@ -173,16 +218,16 @@ def _classify_rr_modes(M: np.ndarray, K: np.ndarray, evals: np.ndarray, evecs: n
         t_tt = float(v[2:] @ M[2:, 2:] @ v[2:])
         ke_frac = t_bb / (t_bb + t_tt)
 
-        dominant = "bending" if se_frac >= 0.5 else "torsion"
-        if se_frac >= 0.70:
+        dominant = "bending" if ke_frac >= 0.5 else "torsion"
+        if ke_frac >= 0.70:
             character = "bending"
-        elif se_frac <= 0.30:
+        elif ke_frac <= 0.30:
             character = "torsion"
         else:
             character = "coupled"
 
-        order_counts[dominant] += 1
-        label = f"{ordinals[order_counts[dominant]]} {dominant}"
+        w = (xi**2) * v[0] + (xi**3) * v[1]
+        theta = xi * v[2] + (xi**2) * v[3]
 
         modes.append(
             RayleighRitzMode(
@@ -194,10 +239,12 @@ def _classify_rr_modes(M: np.ndarray, K: np.ndarray, evals: np.ndarray, evecs: n
                 ke_bending_fraction=ke_frac,
                 dominant_type=dominant,
                 character=character,
-                mode_label=label,
+                mode_label="",
+                w_interior_nodes=count_interior_sign_changes(w),
+                theta_interior_nodes=count_interior_sign_changes(theta),
             )
         )
-    return tuple(modes)
+    return relabel_modes_by_shape(modes)
 
 
 def solve_rayleigh_ritz(M: np.ndarray, K: np.ndarray, source: str) -> RayleighRitzResult:
@@ -207,8 +254,10 @@ def solve_rayleigh_ritz(M: np.ndarray, K: np.ndarray, source: str) -> RayleighRi
     return RayleighRitzResult(source=source, M=M.copy(), K=K.copy(), modes=modes)
 
 
-def solve_rayleigh_ritz_rebuilt() -> RayleighRitzResult:
+def solve_rayleigh_ritz_rebuilt() -> RayleighRitzResult | None:
     """Build M and K from thesis App. B parameters (p.23) and solve."""
+    if wing_runtime.boundary_type() != "clamped":
+        return None
     M, K = build_rayleigh_ritz_matrices()
     return solve_rayleigh_ritz(M, K, source="rebuilt_from_app_b")
 

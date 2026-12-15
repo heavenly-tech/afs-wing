@@ -1,0 +1,87 @@
+# Legacy Bristol AFS validation preset — thesis Appendix B lumped beam inputs (p.23).
+# rho_A per section is thesis-reported and is known to disagree with the printed
+# mass matrix on p.17–18; use only as labelled reference / reproduction of PR #1.
+meta:
+  name: thesis
+  description: >-
+    Legacy thesis Appendix B cantilever preset (unswept NACA 0020, 1.5 m semi-span).
+    Lumped EI/GJ/x_f/rho_A inputs reproduce PR #1 modal outputs; not independent validation.
+  author: thesis reference preset (Andalaft 2017)
+planform:
+  span_m: 1.5
+  root_chord_m: 0.5
+  tip_chord_m: 0.5
+  sweep_deg: 0.0
+  dihedral_deg: 0.0
+  twist_distribution:
+    - {y_m: 0.0, twist_deg: 0.0}
+    - {y_m: 1.5, twist_deg: 0.0}
+airfoil:
+  - {y_m: 0.0, naca_code: "0020"}
+spars:
+  - x_over_c: 0.298
+    y_start_m: 0.0
+    y_end_m: 0.5
+    material_ref: legacy_structure
+    section:
+      type: prescribed_beam_section
+      ei_nm2: 4245.0
+      gj_nm2_rad: 79.5
+      flexural_axis_x_m: 0.149
+      rho_a_kg_m2: 0.256
+  - x_over_c: 0.368
+    y_start_m: 0.5
+    y_end_m: 1.0
+    material_ref: legacy_structure
+    section:
+      type: prescribed_beam_section
+      ei_nm2: 4870.0
+      gj_nm2_rad: 116.8
+      flexural_axis_x_m: 0.184
+      rho_a_kg_m2: 0.716
+  - x_over_c: 0.342
+    y_start_m: 1.0
+    y_end_m: 1.5
+    material_ref: legacy_structure
+    section:
+      type: prescribed_beam_section
+      ei_nm2: 4473.0
+      gj_nm2_rad: 103.9
+      flexural_axis_x_m: 0.171
+      rho_a_kg_m2: 0.270
+ribs: []
+skin:
+  thickness_m: 0.0
+  material_ref: legacy_structure
+materials:
+  legacy_structure:
+    # Unused placeholders (prescribed_beam_section only); values are not from the thesis.
+    E_pa: 7.0e10
+    rho_kg_m3: 2700.0
+    nu: 0.33
+point_masses: []
+control_surface:
+  hinge_x_over_c: 0.7
+  y_start_m: 0.5
+  y_end_m: 1.0
+  chord_fraction: 0.3
+actuator:
+  mass_kg: 0.38
+  x_m: 0.3
+  y_m: 0.75
+boundary:
+  type: clamped
+flow:
+  # Unused placeholders (stages 02–05 not run); values are not from the thesis.
+  rho_kg_m3: 1.225
+  u_min_m_s: 0.0
+  u_max_m_s: 80.0
+  mach_max: 0.25
+analysis:
+  beam_n_elements: 96
+  n_modes: 10
+  run_mystran: true
+  include_thesis_table5_reference: true
+  include_thesis_fe_model_summary: true
+  emit_rr_printed_matrix_diagnostics: true
+  full_mesh_convergence_study: true

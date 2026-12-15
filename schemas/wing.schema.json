@@ -1,0 +1,795 @@
+{
+  "$defs": {
+    "Actuator": {
+      "additionalProperties": false,
+      "properties": {
+        "mass_kg": {
+          "exclusiveMinimum": 0.0,
+          "title": "Mass Kg",
+          "type": "number"
+        },
+        "x_m": {
+          "minimum": 0.0,
+          "title": "X M",
+          "type": "number"
+        },
+        "y_m": {
+          "minimum": 0.0,
+          "title": "Y M",
+          "type": "number"
+        },
+        "stiffness_nm_rad": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional series stiffness at the hinge (N\u00b7m/rad).",
+          "title": "Stiffness Nm Rad"
+        },
+        "bandwidth_hz": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bandwidth Hz"
+        },
+        "max_rate_deg_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Rate Deg S"
+        },
+        "max_deflection_deg": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Deflection Deg"
+        }
+      },
+      "required": [
+        "mass_kg",
+        "x_m",
+        "y_m"
+      ],
+      "title": "Actuator",
+      "type": "object"
+    },
+    "AirfoilStation": {
+      "additionalProperties": false,
+      "properties": {
+        "y_m": {
+          "minimum": 0.0,
+          "title": "Y M",
+          "type": "number"
+        },
+        "naca_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "e.g. \"0020\" for NACA 0020",
+          "title": "Naca Code"
+        },
+        "coordinate_file": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Path to airfoil coordinate file (Selig format), relative to wing YAML.",
+          "title": "Coordinate File"
+        }
+      },
+      "required": [
+        "y_m"
+      ],
+      "title": "AirfoilStation",
+      "type": "object"
+    },
+    "Analysis": {
+      "additionalProperties": false,
+      "properties": {
+        "beam_n_elements": {
+          "description": "1-D beam mesh element count (positive multiple of lumped section count).",
+          "minimum": 3,
+          "title": "Beam N Elements",
+          "type": "integer"
+        },
+        "n_modes": {
+          "description": "Number of structural modes to compute.",
+          "minimum": 1,
+          "title": "N Modes",
+          "type": "integer"
+        },
+        "run_mystran": {
+          "description": "Whether to invoke MYSTRAN SOL 103 when available.",
+          "title": "Run Mystran",
+          "type": "boolean"
+        },
+        "include_thesis_table5_reference": {
+          "default": false,
+          "description": "Add thesis Table 5 analytical Hz as a labelled reference column in comparison outputs.",
+          "title": "Include Thesis Table5 Reference",
+          "type": "boolean"
+        },
+        "include_thesis_fe_model_summary": {
+          "default": false,
+          "description": "Embed thesis MSC Nastran FE model metadata (structure summary + Typst report section).",
+          "title": "Include Thesis Fe Model Summary",
+          "type": "boolean"
+        },
+        "emit_rr_printed_matrix_diagnostics": {
+          "default": false,
+          "description": "Run Rayleigh\u2013Ritz solve on thesis p.24 printed matrices (diagnostic only).",
+          "title": "Emit Rr Printed Matrix Diagnostics",
+          "type": "boolean"
+        },
+        "full_mesh_convergence_study": {
+          "default": false,
+          "description": "Run beam FE mesh refinement sweep (CONVERGENCE_MESHES); off for minimal test wings.",
+          "title": "Full Mesh Convergence Study",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "beam_n_elements",
+        "n_modes",
+        "run_mystran"
+      ],
+      "title": "Analysis",
+      "type": "object"
+    },
+    "ClampedRootBoundary": {
+      "description": "Cantilever: w = w' = theta = 0 at y = 0.",
+      "properties": {
+        "type": {
+          "const": "clamped",
+          "default": "clamped",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "ClampedRootBoundary",
+      "type": "object"
+    },
+    "ControlSurface": {
+      "additionalProperties": false,
+      "properties": {
+        "hinge_x_over_c": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Hinge X Over C",
+          "type": "number"
+        },
+        "y_start_m": {
+          "minimum": 0.0,
+          "title": "Y Start M",
+          "type": "number"
+        },
+        "y_end_m": {
+          "exclusiveMinimum": 0.0,
+          "title": "Y End M",
+          "type": "number"
+        },
+        "chord_fraction": {
+          "description": "Control surface chord / wing chord.",
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Chord Fraction",
+          "type": "number"
+        }
+      },
+      "required": [
+        "hinge_x_over_c",
+        "y_start_m",
+        "y_end_m",
+        "chord_fraction"
+      ],
+      "title": "ControlSurface",
+      "type": "object"
+    },
+    "Flow": {
+      "additionalProperties": false,
+      "properties": {
+        "rho_kg_m3": {
+          "description": "Air density (kg/m\u00b3).",
+          "exclusiveMinimum": 0.0,
+          "title": "Rho Kg M3",
+          "type": "number"
+        },
+        "u_min_m_s": {
+          "minimum": 0.0,
+          "title": "U Min M S",
+          "type": "number"
+        },
+        "u_max_m_s": {
+          "exclusiveMinimum": 0.0,
+          "title": "U Max M S",
+          "type": "number"
+        },
+        "mach_max": {
+          "description": "Maximum Mach number for aero model validity.",
+          "exclusiveMinimum": 0.0,
+          "title": "Mach Max",
+          "type": "number"
+        }
+      },
+      "required": [
+        "rho_kg_m3",
+        "u_min_m_s",
+        "u_max_m_s",
+        "mach_max"
+      ],
+      "title": "Flow",
+      "type": "object"
+    },
+    "Inertia6": {
+      "additionalProperties": false,
+      "properties": {
+        "ixx_kg_m2": {
+          "exclusiveMinimum": 0.0,
+          "title": "Ixx Kg M2",
+          "type": "number"
+        },
+        "iyy_kg_m2": {
+          "exclusiveMinimum": 0.0,
+          "title": "Iyy Kg M2",
+          "type": "number"
+        },
+        "izz_kg_m2": {
+          "exclusiveMinimum": 0.0,
+          "title": "Izz Kg M2",
+          "type": "number"
+        },
+        "ixy_kg_m2": {
+          "default": 0.0,
+          "title": "Ixy Kg M2",
+          "type": "number"
+        },
+        "ixz_kg_m2": {
+          "default": 0.0,
+          "title": "Ixz Kg M2",
+          "type": "number"
+        },
+        "iyz_kg_m2": {
+          "default": 0.0,
+          "title": "Iyz Kg M2",
+          "type": "number"
+        }
+      },
+      "required": [
+        "ixx_kg_m2",
+        "iyy_kg_m2",
+        "izz_kg_m2"
+      ],
+      "title": "Inertia6",
+      "type": "object"
+    },
+    "Material": {
+      "additionalProperties": false,
+      "properties": {
+        "E_pa": {
+          "description": "Young's modulus (Pa).",
+          "exclusiveMinimum": 0.0,
+          "title": "E Pa",
+          "type": "number"
+        },
+        "rho_kg_m3": {
+          "description": "Density (kg/m\u00b3).",
+          "exclusiveMinimum": 0.0,
+          "title": "Rho Kg M3",
+          "type": "number"
+        },
+        "nu": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 0.5,
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nu"
+        },
+        "G_pa": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shear modulus (Pa); optional if nu given.",
+          "title": "G Pa"
+        },
+        "yield_strength_pa": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Yield Strength Pa"
+        },
+        "ultimate_strength_pa": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ultimate Strength Pa"
+        }
+      },
+      "required": [
+        "E_pa",
+        "rho_kg_m3"
+      ],
+      "title": "Material",
+      "type": "object"
+    },
+    "Meta": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Wing preset identifier (used for build/ output folder).",
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "author": {
+          "minLength": 1,
+          "title": "Author",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "author"
+      ],
+      "title": "Meta",
+      "type": "object"
+    },
+    "Planform": {
+      "additionalProperties": false,
+      "properties": {
+        "span_m": {
+          "description": "Semi-span from root to tip (m).",
+          "exclusiveMinimum": 0.0,
+          "title": "Span M",
+          "type": "number"
+        },
+        "root_chord_m": {
+          "exclusiveMinimum": 0.0,
+          "title": "Root Chord M",
+          "type": "number"
+        },
+        "tip_chord_m": {
+          "exclusiveMinimum": 0.0,
+          "title": "Tip Chord M",
+          "type": "number"
+        },
+        "sweep_deg": {
+          "description": "Leading-edge sweep angle (deg).",
+          "title": "Sweep Deg",
+          "type": "number"
+        },
+        "dihedral_deg": {
+          "description": "Dihedral angle (deg).",
+          "title": "Dihedral Deg",
+          "type": "number"
+        },
+        "twist_distribution": {
+          "description": "At least root and tip twist stations (m, deg).",
+          "items": {
+            "$ref": "#/$defs/TwistStation"
+          },
+          "minItems": 1,
+          "title": "Twist Distribution",
+          "type": "array"
+        }
+      },
+      "required": [
+        "span_m",
+        "root_chord_m",
+        "tip_chord_m",
+        "sweep_deg",
+        "dihedral_deg",
+        "twist_distribution"
+      ],
+      "title": "Planform",
+      "type": "object"
+    },
+    "PointMass": {
+      "additionalProperties": false,
+      "properties": {
+        "mass_kg": {
+          "exclusiveMinimum": 0.0,
+          "title": "Mass Kg",
+          "type": "number"
+        },
+        "x_m": {
+          "description": "x from leading edge (m).",
+          "minimum": 0.0,
+          "title": "X M",
+          "type": "number"
+        },
+        "y_m": {
+          "description": "Spanwise location from root (m).",
+          "minimum": 0.0,
+          "title": "Y M",
+          "type": "number"
+        },
+        "inertia": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Inertia6"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "label": {
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mass_kg",
+        "x_m",
+        "y_m",
+        "label"
+      ],
+      "title": "PointMass",
+      "type": "object"
+    },
+    "PrescribedBeamSectionDims": {
+      "additionalProperties": false,
+      "description": "Lumped beam properties for a span segment (legacy / reference presets).",
+      "properties": {
+        "type": {
+          "const": "prescribed_beam_section",
+          "default": "prescribed_beam_section",
+          "title": "Type",
+          "type": "string"
+        },
+        "ei_nm2": {
+          "description": "Bending stiffness EI (N\u00b7m\u00b2).",
+          "exclusiveMinimum": 0.0,
+          "title": "Ei Nm2",
+          "type": "number"
+        },
+        "gj_nm2_rad": {
+          "description": "Torsional stiffness GJ (N\u00b7m\u00b2/rad).",
+          "exclusiveMinimum": 0.0,
+          "title": "Gj Nm2 Rad",
+          "type": "number"
+        },
+        "flexural_axis_x_m": {
+          "description": "Flexural axis x from leading edge (m).",
+          "minimum": 0.0,
+          "title": "Flexural Axis X M",
+          "type": "number"
+        },
+        "rho_a_kg_m2": {
+          "description": "Mass per unit span integrated over chord (kg/m).",
+          "exclusiveMinimum": 0.0,
+          "title": "Rho A Kg M2",
+          "type": "number"
+        }
+      },
+      "required": [
+        "ei_nm2",
+        "gj_nm2_rad",
+        "flexural_axis_x_m",
+        "rho_a_kg_m2"
+      ],
+      "title": "PrescribedBeamSectionDims",
+      "type": "object"
+    },
+    "Rib": {
+      "additionalProperties": false,
+      "properties": {
+        "y_m": {
+          "description": "Spanwise rib station from root (m).",
+          "minimum": 0.0,
+          "title": "Y M",
+          "type": "number"
+        },
+        "thickness_m": {
+          "description": "Rib plate thickness (m).",
+          "exclusiveMinimum": 0.0,
+          "title": "Thickness M",
+          "type": "number"
+        },
+        "material_ref": {
+          "minLength": 1,
+          "title": "Material Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "y_m",
+        "thickness_m",
+        "material_ref"
+      ],
+      "title": "Rib",
+      "type": "object"
+    },
+    "RootSpringBoundary": {
+      "description": "Finite root stiffness (e.g. tunnel mount compliance).",
+      "properties": {
+        "type": {
+          "const": "root_springs",
+          "default": "root_springs",
+          "title": "Type",
+          "type": "string"
+        },
+        "k_bending_transverse_nm": {
+          "description": "Root translational spring along bending DOF w (N/m).",
+          "exclusiveMinimum": 0.0,
+          "title": "K Bending Transverse Nm",
+          "type": "number"
+        },
+        "k_bending_slope_nm_rad": {
+          "description": "Root rotational spring on bending slope w' (N\u00b7m/rad).",
+          "exclusiveMinimum": 0.0,
+          "title": "K Bending Slope Nm Rad",
+          "type": "number"
+        },
+        "k_torsion_nm_rad": {
+          "description": "Root rotational spring on torsion DOF theta (N\u00b7m/rad).",
+          "exclusiveMinimum": 0.0,
+          "title": "K Torsion Nm Rad",
+          "type": "number"
+        }
+      },
+      "required": [
+        "k_bending_transverse_nm",
+        "k_bending_slope_nm_rad",
+        "k_torsion_nm_rad"
+      ],
+      "title": "RootSpringBoundary",
+      "type": "object"
+    },
+    "Skin": {
+      "additionalProperties": false,
+      "properties": {
+        "thickness_m": {
+          "description": "Skin thickness (m); 0 until lofting is implemented.",
+          "minimum": 0.0,
+          "title": "Thickness M",
+          "type": "number"
+        },
+        "material_ref": {
+          "minLength": 1,
+          "title": "Material Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "thickness_m",
+        "material_ref"
+      ],
+      "title": "Skin",
+      "type": "object"
+    },
+    "Spar": {
+      "additionalProperties": false,
+      "properties": {
+        "x_over_c": {
+          "description": "Chordwise spar position x/c.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "X Over C",
+          "type": "number"
+        },
+        "y_start_m": {
+          "description": "Spanwise start from root (m).",
+          "minimum": 0.0,
+          "title": "Y Start M",
+          "type": "number"
+        },
+        "y_end_m": {
+          "description": "Spanwise end from root (m).",
+          "exclusiveMinimum": 0.0,
+          "title": "Y End M",
+          "type": "number"
+        },
+        "section": {
+          "$ref": "#/$defs/PrescribedBeamSectionDims"
+        },
+        "material_ref": {
+          "minLength": 1,
+          "title": "Material Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "x_over_c",
+        "y_start_m",
+        "y_end_m",
+        "section",
+        "material_ref"
+      ],
+      "title": "Spar",
+      "type": "object"
+    },
+    "TwistStation": {
+      "additionalProperties": false,
+      "properties": {
+        "y_m": {
+          "description": "Spanwise station from root (m).",
+          "minimum": 0.0,
+          "title": "Y M",
+          "type": "number"
+        },
+        "twist_deg": {
+          "description": "Geometric twist at station (deg).",
+          "title": "Twist Deg",
+          "type": "number"
+        }
+      },
+      "required": [
+        "y_m",
+        "twist_deg"
+      ],
+      "title": "TwistStation",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Complete wing preset consumed by the staged pipeline.",
+  "properties": {
+    "meta": {
+      "$ref": "#/$defs/Meta"
+    },
+    "planform": {
+      "$ref": "#/$defs/Planform"
+    },
+    "airfoil": {
+      "items": {
+        "$ref": "#/$defs/AirfoilStation"
+      },
+      "title": "Airfoil",
+      "type": "array"
+    },
+    "spars": {
+      "items": {
+        "$ref": "#/$defs/Spar"
+      },
+      "title": "Spars",
+      "type": "array"
+    },
+    "ribs": {
+      "items": {
+        "$ref": "#/$defs/Rib"
+      },
+      "title": "Ribs",
+      "type": "array"
+    },
+    "skin": {
+      "$ref": "#/$defs/Skin"
+    },
+    "materials": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Material"
+      },
+      "title": "Materials",
+      "type": "object"
+    },
+    "point_masses": {
+      "items": {
+        "$ref": "#/$defs/PointMass"
+      },
+      "title": "Point Masses",
+      "type": "array"
+    },
+    "control_surface": {
+      "$ref": "#/$defs/ControlSurface"
+    },
+    "actuator": {
+      "$ref": "#/$defs/Actuator"
+    },
+    "boundary": {
+      "discriminator": {
+        "mapping": {
+          "clamped": "#/$defs/ClampedRootBoundary",
+          "root_springs": "#/$defs/RootSpringBoundary"
+        },
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ClampedRootBoundary"
+        },
+        {
+          "$ref": "#/$defs/RootSpringBoundary"
+        }
+      ],
+      "title": "Boundary"
+    },
+    "flow": {
+      "$ref": "#/$defs/Flow"
+    },
+    "analysis": {
+      "$ref": "#/$defs/Analysis"
+    }
+  },
+  "required": [
+    "meta",
+    "planform",
+    "airfoil",
+    "spars",
+    "ribs",
+    "skin",
+    "materials",
+    "point_masses",
+    "control_surface",
+    "actuator",
+    "boundary",
+    "flow",
+    "analysis"
+  ],
+  "title": "WingConfig",
+  "type": "object",
+  "$comment": "Generated from afs_wing.schema.wing.WingConfig \u2014 run scripts/export_wing_schema.py after edits."
+}

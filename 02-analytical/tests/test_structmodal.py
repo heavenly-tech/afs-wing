@@ -30,16 +30,33 @@ from analytical.rayleigh_ritz import (
     solve_rayleigh_ritz_printed,
     solve_rayleigh_ritz_rebuilt,
 )
+PAIRED_MODE_SPECS = (
+    ("1st torsion", "1st_torsion"),
+    ("1st bending", "1st_bending"),
+    ("2nd torsion", "2nd_torsion"),
+    ("2nd bending", "2nd_bending"),
+)
+
+from common.mode_labeling import select_paired_mode_slots
 from pipeline.modal_pipeline import (
     CHOSEN_N_ELEMENTS,
     COMPARISON_CSV_COLUMNS,
     COMPARISON_MD_HEADERS,
     CONVERGENCE_MESHES,
-    PAIRED_MODE_SPECS,
     _build_comparison_rows,
+    _mode_label_for_slot,
     _write_comparison_csv,
     _write_comparison_md,
 )
+
+
+def _paired_mode_labels(fe_res) -> list[tuple[str, str]]:
+    """Comparison slot → strict KE mode_label (None if unresolved)."""
+    return [
+        (s.slot, lbl)
+        for s in select_paired_mode_slots(fe_res.modes)
+        if (lbl := _mode_label_for_slot(fe_res, s))
+    ]
 
 
 def test_uniform_beam_fe_matches_analytical_within_0p1_pct() -> None:
@@ -94,19 +111,24 @@ def test_beam_fe_mesh_convergence_monotonic_and_converged() -> None:
 
     # All 4 paired physical modes decrease monotonically for N >= 6 (yA on node, torsion spectrum resolved)
     meshes_from_6 = [n for n in CONVERGENCE_MESHES if n >= 6]
-    for label, _ in PAIRED_MODE_SPECS:
-        seq = [results[n].mode_by_label(label).frequency_hz for n in meshes_from_6]
+    ref_fe = results[meshes_from_6[0]]
+    for slot, label in _paired_mode_labels(ref_fe):
+        seq = [
+            results[n].mode_by_label(label).frequency_hz
+            for n in meshes_from_6
+            if label in {m.mode_label for m in results[n].modes}
+        ]
         for a, b in zip(seq[:-1], seq[1:]):
-            assert a >= b - 1e-9, f"{label} non-monotonic for N>=6: {seq}"
+            assert a >= b - 1e-9, f"{slot} non-monotonic for N>=6: {seq}"
 
     # Chosen mesh vs finest mesh < 0.1% for every paired mode
     finest = results[CONVERGENCE_MESHES[-1]]
     chosen = results[CHOSEN_N_ELEMENTS]
-    for label, _ in PAIRED_MODE_SPECS:
+    for slot, label in _paired_mode_labels(finest):
         f_finest = finest.mode_by_label(label).frequency_hz
         f_chosen = chosen.mode_by_label(label).frequency_hz
         rel_pct = 100.0 * abs(f_chosen - f_finest) / f_finest
-        assert rel_pct < 0.1, f"{label}: chosen N={CHOSEN_N_ELEMENTS} differs by {rel_pct:.4f}% vs finest"
+        assert rel_pct < 0.1, f"{slot}: chosen N={CHOSEN_N_ELEMENTS} differs by {rel_pct:.4f}% vs finest"
 
 
 def test_rayleigh_ritz_k_matches_printed_within_rounding() -> None:
@@ -172,10 +194,10 @@ def test_rayleigh_ritz_printed_and_rebuilt_frequencies_snapshot() -> None:
 
     # Verify Rayleigh-Ritz upper-bound property vs converged consistent Beam FE
     fe_res = solve_beam_fe(n_elements=CHOSEN_N_ELEMENTS, mass_formulation="consistent", n_modes=10)
-    for label, _ in PAIRED_MODE_SPECS:
+    for slot, label in _paired_mode_labels(fe_res):
         f_rr = rr_rebuilt.mode_by_label(label).frequency_hz
         f_fe = fe_res.mode_by_label(label).frequency_hz
-        assert f_rr >= f_fe, f"RR upper bound violated for {label}: {f_rr} < {f_fe}"
+        assert f_rr >= f_fe, f"RR upper bound violated for {slot}: {f_rr} < {f_fe}"
 
 
 def test_mass_matrices_symmetric_positive_definite() -> None:
@@ -233,11 +255,11 @@ def test_mystran_matches_beam_fe_lumped_within_2_pct(tmp_path: Path) -> None:
     assert mys_res.root_max_disp == pytest.approx(0.0, abs=1e-12)
     assert len(mys_res.modes) >= 7
 
-    for label, _ in PAIRED_MODE_SPECS:
+    for slot, label in _paired_mode_labels(fe_lump):
         f_mys = mys_res.mode_by_label(label).frequency_hz
         f_fe = fe_lump.mode_by_label(label).frequency_hz
         rel_pct = 100.0 * abs(f_mys - f_fe) / f_fe
-        assert rel_pct < 2.0, f"{label}: MYSTRAN {f_mys:.3f} Hz vs FE lumped {f_fe:.3f} Hz ({rel_pct:.3f}%)"
+        assert rel_pct < 2.0, f"{slot}: MYSTRAN {f_mys:.3f} Hz vs FE lumped {f_fe:.3f} Hz ({rel_pct:.3f}%)"
 
 
 def test_m11_and_m33_breakdown_and_implied_scaling_diagnostic() -> None:
@@ -305,6 +327,8 @@ def test_comparison_table_columns_and_pct_diff_convention(tmp_path: Path) -> Non
 
     # Check % diff = (model - thesis) / thesis * 100
     for r in rows:
+        if r["thesis_analytical_hz"] is None:
+            continue
         assert r["diff_rr_rebuilt_vs_thesis_ana_pct"] == pytest.approx(
             100.0 * (r["rr_rebuilt_hz"] - r["thesis_analytical_hz"]) / r["thesis_analytical_hz"]
         )
