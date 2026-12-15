@@ -195,7 +195,7 @@ bash scripts/ensure-mystran.sh && set -a && . ./.woodpecker-path.env && set +a
 make all
 ```
 
-**Outputs:** `02-analytical/results/comparison.md`, `build/pdfs/*.pdf`, README frequency block. **Drift check:** `make all` runs `scripts/verify-generated-artifacts.py` (`MYSTRAN` Hz: `rtol=1e-6`, `atol=1e-4` Hz via `AFS_WING_VERIFY_MYSTRAN_*`; Woodpecker prints measured regen-vs-HEAD `max_abs_hz` at the current HEAD—see [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md)). Custom wings: `make all WING=tests/fixtures/wings/fake_test` (PDF under `build/fake_test/pdfs/`). Without `mystran` locally, one pytest skips; CI builds MYSTRAN.
+**Outputs:** `02-analytical/results/comparison.md`, `build/pdfs/*.pdf`, README frequency block. **Drift check:** `make all` runs `scripts/verify-generated-artifacts.py` (`MYSTRAN` Hz: `rtol=1e-6`, `atol=2e-4` Hz default via `AFS_WING_VERIFY_MYSTRAN_*` (see cross-arch spread in [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md)); Woodpecker prints measured regen-vs-HEAD `max_abs_hz` at the current HEAD—see [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md)). Custom wings: `make all WING=tests/fixtures/wings/fake_test` (PDF under `build/fake_test/pdfs/`). Without `mystran` locally, one pytest skips; CI builds MYSTRAN.
 
 ## References and bibliography
 

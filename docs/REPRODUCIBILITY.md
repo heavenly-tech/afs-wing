@@ -20,7 +20,21 @@ Constants at the top of `scripts/verify-generated-artifacts.py`:
 | Class | `rtol` | `atol` | Applies to |
 | --- | ---: | ---: | --- |
 | **Computed physical** | `1e-5` | `1e-9` | Hz, masses, stiffness, solver scalars (not derived metrics). |
-| **MYSTRAN physical** | `1e-6` | `1e-4` Hz (override `AFS_WING_VERIFY_MYSTRAN_*`) | Every regenerated-vs-**git HEAD** `mystran_hz` leaf (see below). Woodpecker runs `scripts/measure-mystran-verify-drift.py` after `make all` (before `verify-generated-artifacts`) and prints `max_abs_hz` / `max_rel`. Cite the measured drift from the **current git HEAD** CI line (`max_abs_hz` on linux/arm64 and x86_64); **`1e-4` Hz** absolute tolerance is the margin above that measurement (RTOL `1e-6`). Verify checks MYSTRAN **reproducibility**, not the larger MYSTRAN-vs–beam-FE cross-method gap (~0.27 Hz on paired `2nd bending`). |
+| **MYSTRAN physical** | `1e-6` | `2e-4` Hz default (`AFS_WING_VERIFY_MYSTRAN_HZ_ATOL`; Kepler target `1e-4`) | Every regenerated-vs-**git HEAD** `mystran_hz` leaf **and** `figure_data/method_comparison.json` → `series[name∋MYSTRAN].values_hz[]` (same classes as verify). Woodpecker runs `scripts/measure-mystran-verify-drift.py` after `make all` and prints `max_abs_hz` on the **current machine**. |
+
+### MYSTRAN cross-architecture spread (committed vs regen)
+
+Pytest and beam/RR code are portable; **MYSTRAN SOL 103** Hz leaves can differ slightly by CPU architecture because the committed baseline was regenerated on **linux/x86_64** while Woodpecker CI runs on **linux/arm64** (macmini).
+
+| CI pipeline | Machine | Worst leaf | Committed (HEAD) | Regenerated (CI) | `abs_diff` (Hz) |
+| --- | --- | --- | --- | --- | --- |
+| [#116](https://ci.heavenly.cl/repos/12/pipeline/116/1) / [#117](https://ci.heavenly.cl/repos/12/pipeline/117/1) | linux/arm64 | `figure_data/method_comparison.json` `series[2].values_hz[2]` (paired 2nd torsion) | `62.77366` | `62.77348344132008` | **`1.765587×10⁻⁴`** |
+
+Same-architecture regen on x86_64 after `make results` matches HEAD at **`max_abs_hz=0`** for all twelve `summary.json` `mystran_hz` leaves; the drift script previously reported `0` because it did not include `figure_data` (fixed in `scripts/measure-mystran-verify-drift.py`).
+
+Default verify **`MYSTRAN_HZ_ATOL=2×10⁻⁴` Hz** is set just above the measured **arm64↔x86** spread so a single committed baseline can pass CI on both (RTOL remains `1e-6`). For a strict **`1e-4` Hz** atol (Kepler), committed artifacts must be regenerated on the **same** architecture as CI, or MYSTRAN outputs must be pinned per architecture. Store MYSTRAN Hz in JSON with **full parser precision** (≥6 significant figures; do not round to 5 decimals in `summary.json` / `figure_data`).
+
+Verify checks MYSTRAN **reproducibility**, not the larger MYSTRAN-vs–beam-FE cross-method gap (~0.27 Hz on paired `2nd bending`).
 | **Derived metrics** (`*_pct`, `rel_error`, `diff_*`, `*_vs_*`) | `1e-5` | see §Derived metrics | Percent / error / difference leaves on computed inputs; same rule when the JSON path names `mystran`. |
 | **Normalized shapes** | `1e-5` | `1e-5` | Any `*_normalized` mode-shape ordinate in `figure_data` (e.g. `w_normalized`, `theta_normalized`, `twist_c_half_normalized`). |
 | **Thesis literals** | `0` | `0` | `thesis_analytical_hz`, `thesis_reference`, `modal_table5`, etc. (exact). |

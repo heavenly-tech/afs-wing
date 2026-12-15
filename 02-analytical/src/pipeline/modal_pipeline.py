@@ -19,6 +19,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from common import wing_runtime
+from common.json_dump import dumps_artifact
 from common.mode_labeling import (
     MAC_PAIR_MIN,
     PairedModeSlot,
@@ -621,7 +622,7 @@ def _write_figure_json(name: str, payload: dict) -> None:
     figure_data = _paths().figure_data_dir
     figure_data.mkdir(parents=True, exist_ok=True)
     out = figure_data / f"{name}.json"
-    out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    out.write_text(dumps_artifact(payload), encoding="utf-8")
 
 
 def _plot_mode_shapes_fe(fe_res: BeamFEResult, out_path: Path) -> None:
@@ -1177,9 +1178,9 @@ def run_all() -> dict:
         ),
     }
 
-    results_dir.joinpath("summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    results_dir.joinpath("convergence.json").write_text(json.dumps(convergence, indent=2) + "\n", encoding="utf-8")
-    results_dir.joinpath("validation.json").write_text(json.dumps(validation, indent=2) + "\n", encoding="utf-8")
+    results_dir.joinpath("summary.json").write_text(dumps_artifact(summary), encoding="utf-8")
+    results_dir.joinpath("convergence.json").write_text(dumps_artifact(convergence), encoding="utf-8")
+    results_dir.joinpath("validation.json").write_text(dumps_artifact(validation), encoding="utf-8")
     _write_comparison_csv(comparison_rows, results_dir / "comparison.csv")
     _write_comparison_md(comparison_rows, results_dir / "comparison.md")
     if legacy:

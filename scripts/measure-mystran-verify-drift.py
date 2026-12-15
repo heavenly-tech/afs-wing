@@ -1,54 +1,44 @@
 #!/usr/bin/env python3
 """Regenerate analytical artifacts and report MYSTRAN Hz drift vs git HEAD (same machine).
 
-Used on Woodpecker macmini (linux/arm64) to record architecture-sensitive verify drift.
-Prints max absolute and relative differences for every compared ``mystran_hz`` leaf.
+Compares every MYSTRAN Hz leaf that verify-generated-artifacts checks:
+summary.json mystran_hz fields and MYSTRAN SOL 103 values_hz in figure_data.
 """
 
 from __future__ import annotations
 
-import json
 import os
+import platform
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 PYTHON = sys.executable
 
-
-def _load_json_from_git(rel: str) -> Any:
-    out = subprocess.check_output(["git", "show", f"HEAD:{rel}"], cwd=ROOT, text=True)
-    return json.loads(out)
-
-
-def _collect_mystran_hz(obj: Any, path: str = "$") -> list[tuple[str, float]]:
-    found: list[tuple[str, float]] = []
-    if isinstance(obj, dict):
-        for k, v in obj.items():
-            p = f"{path}.{k}"
-            if k == "mystran_hz" and isinstance(v, (int, float)):
-                found.append((p, float(v)))
-            else:
-                found.extend(_collect_mystran_hz(v, p))
-    elif isinstance(obj, list):
-        for i, v in enumerate(obj):
-            found.extend(_collect_mystran_hz(v, f"{path}[{i}]"))
-    return found
+sys.path.insert(0, str(ROOT / "scripts"))
+from mystran_verify_leaves import (  # noqa: E402
+    MYSTRAN_ARTIFACT_PATHS,
+    collect_mystran_hz_leaves,
+    load_leaves_from_json_path,
+    load_leaves_from_json_text,
+)
 
 
-def _regen_summary(tmp: Path) -> dict[str, Any]:
+def _load_json_from_git(rel: str) -> str:
+    return subprocess.check_output(["git", "show", f"HEAD:{rel}"], cwd=ROOT, text=True)
+
+
+def _regen_analytical_tree(tmp: Path) -> Path:
+    """Same regeneration layout as verify-generated-artifacts (_run_regeneration partial)."""
     from afs_wing.loaders import load_wing_config
     from afs_wing.pipeline.stages.section_properties import run_section_properties
     from common import wing_runtime
 
     env = os.environ.copy()
-    env["PYTHONPATH"] = str(ROOT) + (
-        f":{env['PYTHONPATH']}" if env.get("PYTHONPATH") else ""
-    )
-    env["AFS_WING_BUILD_STAGE_ROOT"] = str(tmp)
+    env["PYTHONPATH"] = str(ROOT) + (f":{env['PYTHONPATH']}" if env.get("PYTHONPATH") else "")
+    env["AFS_WING_VERIFY_ROOT"] = str(tmp)
     env.setdefault("AFS_WING_REQUIRE_MYSTRAN", "1")
     wing_runtime.clear()
     thesis = ROOT / "wings" / "thesis.yaml"
@@ -57,52 +47,78 @@ def _regen_summary(tmp: Path) -> dict[str, Any]:
     sec_dir.mkdir(parents=True, exist_ok=True)
     sec = run_section_properties(cfg, {}, sec_dir)
     wing_runtime.activate_from_config(cfg, sec.strips)
-    subprocess.check_call(
-        [PYTHON, str(ROOT / "02-analytical" / "run.py")],
-        cwd=ROOT,
-        env=env,
-    )
-    return json.loads((tmp / "results" / "summary.json").read_text())
+    subprocess.check_call([PYTHON, str(ROOT / "02-analytical" / "run.py")], cwd=ROOT, env=env)
+    return tmp / "02-analytical" / "results"
+
+
+def _artifact_key(rel: str, leaf_path: str) -> tuple[str, str]:
+    return (rel, leaf_path)
 
 
 def main() -> None:
-    import platform
+    committed_map: dict[tuple[str, str], float] = {}
+    for rel in MYSTRAN_ARTIFACT_PATHS:
+        if not rel.endswith(".json"):
+            continue
+        try:
+            text = _load_json_from_git(rel)
+        except subprocess.CalledProcessError:
+            continue
+        for leaf, hz in load_leaves_from_json_text(text).items():
+            committed_map[_artifact_key(rel, leaf)] = hz
 
-    committed = _load_json_from_git("02-analytical/results/summary.json")
     with tempfile.TemporaryDirectory(prefix="afs-wing-mys-drift-") as tmpdir:
-        regen = _regen_summary(Path(tmpdir))
+        results = _regen_analytical_tree(Path(tmpdir))
+        regen_map: dict[tuple[str, str], float] = {}
+        summary_path = results / "summary.json"
+        if summary_path.is_file():
+            for leaf, hz in load_leaves_from_json_path(summary_path).items():
+                regen_map[_artifact_key("02-analytical/results/summary.json", leaf)] = hz
+        fig = results / "figure_data" / "method_comparison.json"
+        if fig.is_file():
+            for leaf, hz in load_leaves_from_json_path(fig).items():
+                regen_map[
+                    _artifact_key("02-analytical/results/figure_data/method_comparison.json", leaf)
+                ] = hz
 
-    c_map = {p: v for p, v in _collect_mystran_hz(committed)}
-    r_map = {p: v for p, v in _collect_mystran_hz(regen)}
-    if not c_map:
-        print("measure-mystran-verify-drift: no mystran_hz in committed summary.json", file=sys.stderr)
+    if not committed_map:
+        print("measure-mystran-verify-drift: no MYSTRAN Hz leaves at git HEAD", file=sys.stderr)
         raise SystemExit(1)
 
     max_abs = 0.0
     max_rel = 0.0
-    worst: tuple[str, float, float] | None = None
-    for path, c_hz in sorted(c_map.items()):
-        r_hz = r_map.get(path)
+    worst: tuple[str, str, float, float] | None = None
+    compared = 0
+    for key, c_hz in sorted(committed_map.items()):
+        rel, leaf = key
+        r_hz = regen_map.get(key)
         if r_hz is None:
-            print(f"  missing regen leaf: {path}", file=sys.stderr)
+            print(f"  missing regen leaf: {rel} {leaf}", file=sys.stderr)
             continue
+        compared += 1
         abs_d = abs(c_hz - r_hz)
         denom = max(abs(c_hz), abs(r_hz), 1e-30)
         rel_d = abs_d / denom
         if abs_d > max_abs:
             max_abs = abs_d
-            worst = (path, c_hz, r_hz)
+            worst = (rel, leaf, c_hz, r_hz)
         max_rel = max(max_rel, rel_d)
 
     machine = f"{platform.system()}/{platform.machine()}"
     print(f"measure-mystran-verify-drift machine={machine}")
-    print(f"  mystran_hz leaves compared: {len(c_map)}")
-    print(f"  max_abs_hz={max_abs:.6f} max_rel={max_rel:.6e}")
+    print(f"  mystran_hz leaves compared: {compared}")
+    print(f"  max_abs_hz={max_abs:.9f} max_rel={max_rel:.6e}")
     if worst:
-        p, c, r = worst
-        print(f"  worst_abs path={p} committed={c:.6f} regen={r:.6f}")
-    suggested = max(1e-4, max_abs + 1e-6)
-    print(f"  suggested_MYSTRAN_HZ_ATOL={suggested:.4f}")
+        rel, leaf, c, r = worst
+        print(f"  worst_abs artifact={rel} path={leaf}")
+        print(f"    committed={c!r} regen={r!r} abs_diff={abs(c - r):.9f}")
+    mystran_atol = float(os.environ.get("AFS_WING_VERIFY_MYSTRAN_HZ_ATOL", "1e-4"))
+    print(f"  verify_MYSTRAN_HZ_ATOL={mystran_atol}")
+    if max_abs > mystran_atol:
+        print(
+            f"  NOTE: max_abs_hz exceeds atol (cross-arch committed baseline or stale artifacts)",
+            file=sys.stderr,
+        )
 
 
 if __name__ == "__main__":

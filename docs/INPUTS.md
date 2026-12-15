@@ -64,7 +64,7 @@ MYSTRAN executable: built via `scripts/ensure-mystran.sh` (open-source MYSTRAN, 
 
 ### MYSTRAN artifact drift (verify, not beam FE cross-check)
 
-Woodpecker CI exports `AFS_WING_VERIFY_MYSTRAN_RTOL=1e-6` and `AFS_WING_VERIFY_MYSTRAN_HZ_ATOL=1e-4` (defaults in `scripts/verify-generated-artifacts.py` match). `scripts/measure-mystran-verify-drift.py` compares regenerated vs git-HEAD `mystran_hz` leaves after `make all`; cite the **`max_abs_hz`** line from CI at the **current git HEAD**. See [`docs/REPRODUCIBILITY.md`](REPRODUCIBILITY.md).
+Woodpecker CI exports `AFS_WING_VERIFY_MYSTRAN_RTOL=1e-6` and `AFS_WING_VERIFY_MYSTRAN_HZ_ATOL=2e-4` (default in `scripts/verify-generated-artifacts.py`; see cross-arch spread in [`docs/REPRODUCIBILITY.md`](REPRODUCIBILITY.md)). `scripts/measure-mystran-verify-drift.py` compares regenerated vs git-HEAD `mystran_hz` leaves after `make all`; cite the **`max_abs_hz`** line from CI at the **current git HEAD**. See [`docs/REPRODUCIBILITY.md`](REPRODUCIBILITY.md).
 
 ### Modal pairing, RR skip, and root springs
 

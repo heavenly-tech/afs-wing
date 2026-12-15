@@ -365,8 +365,13 @@ Finally, solving the thesis-printed 4-digit matrices directly (arithmetic diagno
   MYSTRAN SOL 103 was not run (`status =` #raw(mys.status): #mys.reason). The deck writer remains verified in the test suite.
 ]
 
-#if rr_reb != none [
-  Because the 4-mode Rayleigh-Ritz displacement space is a strict subspace of the continuous 1-D Euler-Bernoulli + St-Venant beam, every rebuilt RR natural frequency must bound the corresponding converged consistent Beam FE frequency from above ($f_"RR" >= f_"FE"$). This upper-bound condition holds for all four paired modes (`rr_upper_bound_all_paired` = #if val.cross_method.rr_upper_bound_all_paired [`true`] else [`false`]): the 2-term bending basis $(y/b)^2, (y/b)^3$ overestimates 1st bending by only #fmt((cmp_rows.at(1).rr_rebuilt_hz / cmp_rows.at(1).beam_fe_hz - 1) * 100, digits: 1)% but stiffens 2nd bending by #fmt((cmp_rows.at(3).rr_rebuilt_hz / cmp_rows.at(3).beam_fe_hz - 1) * 100, digits: 1)%, which is expected for a low-order monomial basis that cannot satisfy zero tip bending moment and shear simultaneously on a mode with an interior inflection node.
+#let rr_pair_pct(idx) = {
+  let row = cmp_rows.at(idx)
+  if row.beam_fe_hz == none or row.rr_rebuilt_hz == none { none }
+  else { (row.rr_rebuilt_hz / row.beam_fe_hz - 1) * 100 }
+}
+#if rr_reb != none and cmp_rows.len() >= 4 and cmp_rows.at(1).beam_fe_hz != none and cmp_rows.at(3).beam_fe_hz != none [
+  Because the 4-mode Rayleigh-Ritz displacement space is a strict subspace of the continuous 1-D Euler-Bernoulli + St-Venant beam, every rebuilt RR natural frequency must bound the corresponding converged consistent Beam FE frequency from above ($f_"RR" >= f_"FE"$). This upper-bound condition holds for all four paired modes (`rr_upper_bound_all_paired` = #if val.cross_method.rr_upper_bound_all_paired [`true`] else [`false`]): the 2-term bending basis $(y/b)^2, (y/b)^3$ overestimates 1st bending by only #fmt(rr_pair_pct(1), digits: 1)% but stiffens 2nd bending by #fmt(rr_pair_pct(3), digits: 1)%, which is expected for a low-order monomial basis that cannot satisfy zero tip bending moment and shear simultaneously on a mode with an interior inflection node.
 ]
 
 #if legacy_thesis [
