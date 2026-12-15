@@ -456,10 +456,17 @@ def _run_regeneration(tmp: Path) -> None:
         subprocess.run([PYTHON, f"{rel}/targets.py"], cwd=ROOT, env=env, check=True)
 
 
-def _perturb_float_leaf(value: float, key_path: str, rng: random.Random, rtol_noise: float) -> float:
+def _perturb_float_leaf(
+    value: float,
+    key_path: str,
+    rng: random.Random,
+    rtol_noise: float,
+    *,
+    hz_series_name: str | None = None,
+) -> float:
     if _is_thesis_constant_key(key_path):
         return value
-    rtol, _atol, tol_class = _numeric_tolerances(key_path)
+    rtol, _atol, tol_class = _numeric_tolerances(key_path, hz_series_name=hz_series_name)
     if tol_class == "thesis_exact":
         return value
     max_rel = rtol_noise if _is_derived_metric_key(key_path) else min(rtol_noise, rtol * 0.999)
@@ -468,15 +475,29 @@ def _perturb_float_leaf(value: float, key_path: str, rng: random.Random, rtol_no
     return float(value * (1.0 + frac))
 
 
-def _perturb_json_tree(obj: Any, rng: random.Random, rtol_noise: float, path: str = "$") -> Any:
+def _perturb_json_tree(
+    obj: Any,
+    rng: random.Random,
+    rtol_noise: float,
+    path: str = "$",
+    *,
+    hz_series_name: str | None = None,
+) -> Any:
     if isinstance(obj, dict):
+        series = obj.get("name") if isinstance(obj.get("name"), str) else hz_series_name
         return {
-            k: _perturb_json_tree(v, rng, rtol_noise, f"{path}.{k}")
+            k: _perturb_json_tree(
+                v,
+                rng,
+                rtol_noise,
+                f"{path}.{k}",
+                hz_series_name=series if k == "values_hz" else hz_series_name,
+            )
             for k, v in obj.items()
         }
     if isinstance(obj, list):
         return [
-            _perturb_json_tree(v, rng, rtol_noise, f"{path}[{i}]")
+            _perturb_json_tree(v, rng, rtol_noise, f"{path}[{i}]", hz_series_name=hz_series_name)
             for i, v in enumerate(obj)
         ]
     if isinstance(obj, bool):
@@ -484,7 +505,7 @@ def _perturb_json_tree(obj: Any, rng: random.Random, rtol_noise: float, path: st
     if isinstance(obj, int) and not isinstance(obj, bool):
         return obj
     if isinstance(obj, float):
-        return _perturb_float_leaf(float(obj), path, rng, rtol_noise)
+        return _perturb_float_leaf(float(obj), path, rng, rtol_noise, hz_series_name=hz_series_name)
     return obj
 
 
@@ -503,7 +524,7 @@ def _perturb_csv_file(path: Path, rng: random.Random, rtol_noise: float) -> None
             except ValueError:
                 continue
             json_path = f"comparison.csv[{i}].{key}"
-            noisy = _perturb_float_leaf(num, json_path, rng, rtol_noise)
+            noisy = _perturb_float_leaf(num, json_path, rng, rtol_noise, hz_series_name=None)
             new_row[key] = format(noisy, ".16g")
         out_rows.append(new_row)
     with path.open("w", encoding="utf-8", newline="") as f:

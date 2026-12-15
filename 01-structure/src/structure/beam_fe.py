@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 STIFF_SPRING_CLAMP_RATIO = 1e8
 
 import numpy as np
-from scipy.linalg import eigh
+from scipy.linalg import cholesky, eigh, solve_triangular
 
 from common import wing_runtime
 from common.mode_labeling import count_interior_sign_changes, relabel_modes_by_shape
@@ -419,6 +419,13 @@ def _filter_physical_eigenvalues(
     indefinite_floor = -1e-6 * scale
     large_negative = evals[evals < indefinite_floor]
     keep = evals >= noise_floor
+    if large_negative.size and np.any(keep):
+        warnings.warn(
+            f"Beam FE generalized eigenvalues {large_negative} below indefinite floor "
+            f"{indefinite_floor:.6g} (scale {scale:.6g}); discarding as spurious GEP modes",
+            UserWarning,
+            stacklevel=3,
+        )
     if large_negative.size and not np.any(keep):
         raise ValueError(
             f"Beam FE generalized eigenvalues {large_negative} below indefinite floor "
@@ -453,41 +460,81 @@ def _diagonal_equilibrate(
     return Ks, Ms, s
 
 
+def _refine_gep_mode_inverse_iteration(
+    K: np.ndarray,
+    M: np.ndarray,
+    v: np.ndarray,
+    *,
+    max_iter: int = 40,
+) -> tuple[float, np.ndarray]:
+    """Polish one (λ, v) pair; stabilizes ill-conditioned root-spring pencils."""
+    vec = np.asarray(v, dtype=float).copy()
+    lam_rq = 0.0
+    for _ in range(max_iter):
+        lam_rq = float(vec @ K @ vec) / max(float(vec @ M @ vec), 1e-30)
+        try:
+            w = np.linalg.solve(K, M @ vec)
+        except np.linalg.LinAlgError:
+            break
+        m_norm = float(w @ M @ w)
+        if m_norm <= 0.0:
+            break
+        vec = w / math.sqrt(m_norm)
+    return lam_rq, vec
+
+
 def _generalized_eigh(
     K: np.ndarray,
     M: np.ndarray,
     n_modes: int,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Solve K v = λ M v; equilibrate only for eigenvectors on ill-conditioned pencils."""
-    evals_ref = _filter_physical_eigenvalues(
-        eigh(K.copy(), M.copy(), eigvals_only=True, check_finite=False),
-        K=K,
-        M=M,
-    )
-    n_avail = min(n_modes, len(evals_ref))
-    evals_ref = evals_ref[:n_avail]
-    Ks, Ms, scale = _diagonal_equilibrate(K, M)
-    evals_try_raw, vecs_s = eigh(Ks, Ms, check_finite=False)
-    evals_try = _filter_physical_eigenvalues(evals_try_raw, K=K, M=M)[:n_avail]
-    # scipy≥1.11 can return a bogus spectrum when ‖K‖/‖M‖ is extreme (root_spring case).
-    if not np.allclose(
-        evals_ref,
-        evals_try,
-        rtol=1e-4,
-        atol=max(1e-6, 1e-4 * float(evals_ref[0])),
-    ):
-        return evals_ref, _mode_vectors_svd(K, M, evals_ref, n_avail)
+    """Solve K v = λ M v via Cholesky reduction (stable for stiff root springs)."""
+    K = 0.5 * (K + K.T)
+    M = 0.5 * (M + M.T)
+    L = cholesky(M, lower=True, check_finite=False)
     n = K.shape[0]
+    eye = np.eye(n, dtype=float)
+    inv_l = np.empty((n, n), dtype=float)
+    for j in range(n):
+        inv_l[:, j] = solve_triangular(L, eye[:, j], lower=True, check_finite=False)
+    K_std = inv_l @ K @ inv_l.T
+    K_std = 0.5 * (K_std + K_std.T)
+    evals_raw, vecs_w = eigh(K_std, check_finite=False)
+    evals_phys = _filter_physical_eigenvalues(evals_raw, K=K_std, M=eye)
+    n_avail = min(n_modes, len(evals_phys))
+    evals_phys = evals_phys[:n_avail]
     vecs = np.zeros((n, n_avail), dtype=float)
+    refined: list[float] = []
     for k in range(n_avail):
-        lam = float(evals_ref[k])
-        col = int(np.argmin(np.abs(evals_try_raw - lam)))
-        v = scale * vecs_s[:, col]
+        lam = float(evals_phys[k])
+        col = int(np.argmin(np.abs(evals_raw - lam)))
+        w = vecs_w[:, col]
+        v = solve_triangular(L, w, lower=True, trans="T", check_finite=False)
         m_norm = float(v @ M @ v)
         if m_norm > 0.0:
             v /= math.sqrt(m_norm)
+        v128 = v.astype(np.longdouble)
+        lam_rq = float(v128 @ K.astype(np.longdouble) @ v128) / max(
+            float(v128 @ M.astype(np.longdouble) @ v128),
+            1e-30,
+        )
+        if k == 0:
+            lam_rq, v = _refine_gep_mode_inverse_iteration(K, M, v)
         vecs[:, k] = v
-    return evals_ref, vecs
+        refined.append(lam_rq)
+    order = np.argsort(refined)
+    evals_out = np.asarray([refined[i] for i in order], dtype=float)
+    vecs_out = vecs[:, order]
+    if vecs_out.shape[1]:
+        lam0, v0 = _refine_gep_mode_inverse_iteration(K, M, vecs_out[:, 0])
+        vecs_out[:, 0] = v0
+        refined_sorted = list(evals_out)
+        refined_sorted[0] = lam0
+        evals_out = np.asarray(refined_sorted, dtype=float)
+        order0 = np.argsort(evals_out)
+        evals_out = evals_out[order0]
+        vecs_out = vecs_out[:, order0]
+    return evals_out, vecs_out
 
 
 def _solve_clamped_system(
@@ -542,7 +589,6 @@ def _solve_clamped_system(
             free = np.arange(3, ndof)
             use_full_system_springs = False
         elif root_spring_clamp:
-            clamped_root = sorted(root_spring_clamp)
             free = np.array(
                 [i for i in range(ndof) if i >= 3 or i not in root_spring_clamp],
                 dtype=int,
@@ -550,7 +596,7 @@ def _solve_clamped_system(
             use_full_system_springs = False
             logger.warning(
                 "Root spring(s) clamped at DOFs %s; solving reduced cantilever (%d free DOFs)",
-                clamped_root,
+                sorted(root_spring_clamp),
                 len(free),
             )
         else:
@@ -591,7 +637,7 @@ def _solve_clamped_system(
             full_vecs = np.zeros((ndof, n_avail), dtype=float)
             full_vecs[:, :n_avail] = vecs_free[:, :n_avail]
         else:
-            evals, vecs_free = eigh(K_f, M_f)
+            evals, vecs_free = _generalized_eigh(K_f, M_f, n_modes)
             n_avail = min(n_modes, len(evals))
             full_vecs = np.zeros((ndof, n_avail), dtype=float)
             full_vecs[free, :] = vecs_free[:, :n_avail]

@@ -8,10 +8,14 @@ Usage:
 from __future__ import annotations
 
 import csv
+from typing import Literal
 import json
+import logging
 import os
 import shutil
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 import matplotlib
 matplotlib.use("Agg")
@@ -24,8 +28,11 @@ from common.mode_labeling import (
     MAC_PAIR_MIN,
     PairedModeSlot,
     best_mac_rr_mode,
+    coupled_character_label,
+    dominant_kind_candidates,
     select_paired_mode_labels,
     select_paired_mode_slots,
+    _slot_ordinal,
 )
 from common.output_paths import analytical_output_paths
 from common.thesis_data import (
@@ -70,17 +77,19 @@ CHOSEN_N_ELEMENTS = 96
 # The 4 physical mode types compared across models (ascending frequency on this wing:
 # 1st torsion < 1st bending < 2nd torsion < 2nd bending; thesis Table 5, p.13, lists
 # the same eigenvalues with often-swapped "possible ..." wording).
-def _paired_mode_specs(fe_res: BeamFEResult) -> tuple[tuple[str, str], ...]:
+def _paired_mode_specs(fe_res: BeamFEResult) -> tuple[tuple[str, str | None], ...]:
     slots = select_paired_mode_slots(fe_res.modes)
     if not slots:
         raise RuntimeError("no comparison slots resolved for paired modes")
-    return tuple((s.slot, s.slot.replace(" ", "_")) for s in slots)
+    return tuple((s.slot, _mode_label_for_slot(fe_res, s)) for s in slots)
 
 
 def _comparison_mode_cell(slot: PairedModeSlot) -> str:
     if slot.status == "identified":
         return slot.slot
-    return "not identifiable (coupled)"
+    if slot.coupled_display:
+        return f"{slot.slot}: {slot.coupled_display}"
+    return f"{slot.slot}: coupled"
 
 
 def _pct_diff(value: float | None, ref: float | None) -> float | None:
@@ -227,10 +236,12 @@ def _run_mesh_convergence() -> dict:
     chosen = next(r for r in records if r["n_elements"] == n_chosen)
 
     # Check relative change of each mesh vs finest mesh
+    paired_labels = tuple(finest["paired_hz"].keys())
     for rec in records:
         rec["rel_diff_vs_finest_pct"] = {
             label: float(100.0 * (rec["paired_hz"][label] - finest["paired_hz"][label]) / finest["paired_hz"][label])
-            for label, _ in (paired_specs or ())
+            for label in paired_labels
+            if label in rec["paired_hz"]
         }
 
     # Monotonicity checks:
@@ -248,13 +259,19 @@ def _run_mesh_convergence() -> dict:
     monotonic_all = {}
     monotonic_from_n6 = {}
     records_from_n6 = [r for r in records if r["n_elements"] >= 6]
-    for label, _ in paired_specs or ():
-        seq = [r["paired_hz"][label] for r in records]
-        monotonic_all[label] = all(seq[i] >= seq[i + 1] - 1e-9 for i in range(len(seq) - 1))
-        seq6 = [r["paired_hz"][label] for r in records_from_n6]
-        monotonic_from_n6[label] = all(seq6[i] >= seq6[i + 1] - 1e-9 for i in range(len(seq6) - 1))
+    for label in paired_labels:
+        seq = [r["paired_hz"][label] for r in records if label in r["paired_hz"]]
+        if len(seq) < 2:
+            monotonic_all[label] = True
+        else:
+            monotonic_all[label] = all(seq[i] >= seq[i + 1] - 1e-9 for i in range(len(seq) - 1))
+        seq6 = [r["paired_hz"][label] for r in records_from_n6 if label in r["paired_hz"]]
+        monotonic_from_n6[label] = len(seq6) < 2 or all(
+            seq6[i] >= seq6[i + 1] - 1e-9 for i in range(len(seq6) - 1)
+        )
 
-    max_chosen_vs_finest = max(abs(v) for v in chosen["rel_diff_vs_finest_pct"].values())
+    rel_vals = chosen["rel_diff_vs_finest_pct"].values()
+    max_chosen_vs_finest = max((abs(v) for v in rel_vals), default=0.0)
 
     return {
         "meshes": list(CONVERGENCE_MESHES),
@@ -320,15 +337,16 @@ def _build_comparison_rows(
     )
     rows: list[dict] = []
     for slot in select_paired_mode_slots(fe_consistent.modes):
-        label = slot.mode_label
         mac_rr: float | None = None
-        if slot.status != "identified" or label is None:
+        label = slot.mode_label if slot.status == "identified" else _mode_label_for_slot(fe_consistent, slot)
+        if label is None:
             rows.append(
                 {
                     "mode_description": _comparison_mode_cell(slot),
                     "comparison_slot": slot.slot,
                     "pairing_status": slot.status,
                     "pairing_reason": slot.reason,
+                    "coupled_display": slot.coupled_display,
                     "rr_rebuilt_hz": None,
                     "rr_rebuilt_mode_index": None,
                     "rr_rebuilt_se_bending_pct": None,
@@ -361,7 +379,13 @@ def _build_comparison_rows(
             except (KeyError, ValueError):
                 m_rr_reb = None
                 mac_rr = None
-        m_rr_prt = rr_printed.mode_by_label(label) if rr_printed is not None else None
+        if rr_printed is not None and label:
+            try:
+                m_rr_prt = rr_printed.mode_by_label(label)
+            except KeyError:
+                m_rr_prt = None
+        else:
+            m_rr_prt = None
         m_fe_con = fe_consistent.mode_by_label(label)
         m_fe_lmp = fe_lumped.mode_by_label(label)
 
@@ -413,10 +437,10 @@ def _build_comparison_rows(
         if m_rr_reb is not None:
             row["rr_fe_mac"] = mac_rr
             row["rr_rebuilt_mode_label"] = m_rr_reb.mode_label
-        if slot.status != "identified":
-            row["comparison_slot"] = slot.slot
-            row["pairing_status"] = slot.status
-            row["pairing_reason"] = slot.reason
+        row["comparison_slot"] = slot.slot
+        row["pairing_status"] = slot.status
+        row["pairing_reason"] = slot.reason
+        row["coupled_display"] = slot.coupled_display
         rows.append(row)
     return rows
 
@@ -460,7 +484,7 @@ def _write_comparison_csv(rows: list[dict], path: Path) -> None:
         for r in rows:
             mode_cell = r["mode_description"]
             if r.get("pairing_status") == "not_identifiable" and r.get("comparison_slot"):
-                mode_cell = f"{r['comparison_slot']}: not identifiable (coupled)"
+                mode_cell = r.get("mode_description") or f"{r['comparison_slot']}: coupled"
             if _comparison_includes_thesis(rows):
                 writer.writerow(
                     {
@@ -509,7 +533,7 @@ def _write_comparison_md(rows: list[dict], path: Path) -> None:
     for r in rows:
         mode_cell = r["mode_description"]
         if r.get("pairing_status") == "not_identifiable" and r.get("comparison_slot"):
-            mode_cell = f"{r['comparison_slot']}: not identifiable (coupled)"
+                mode_cell = r.get("mode_description") or f"{r['comparison_slot']}: coupled"
         if legacy:
             t_ana_cell = "—"
             if r.get("thesis_analytical_hz") is not None:
@@ -618,6 +642,17 @@ def _comparison_note(rows: list[dict]) -> str:
     )
 
 
+def _mode_label_for_slot(fe_res: BeamFEResult, slot: PairedModeSlot) -> str | None:
+    if slot.status == "identified" and slot.mode_label:
+        return slot.mode_label
+    kind: Literal["bending", "torsion"] = "bending" if "bending" in slot.slot else "torsion"
+    cands = dominant_kind_candidates(fe_res.modes, kind)
+    ordinal = _slot_ordinal(slot.slot)
+    if len(cands) >= ordinal:
+        return cands[ordinal - 1].mode_label
+    return None
+
+
 def _write_figure_json(name: str, payload: dict) -> None:
     figure_data = _paths().figure_data_dir
     figure_data.mkdir(parents=True, exist_ok=True)
@@ -632,22 +667,19 @@ def _plot_mode_shapes_fe(fe_res: BeamFEResult, out_path: Path) -> None:
     c_half = 0.5 * wing_runtime.geometry_or_default()["chord_c"]
 
     plot_slots = select_paired_mode_slots(fe_res.modes)
-    identified = [
-        s.mode_label for s in plot_slots if s.status == "identified" and s.mode_label
-    ]
-    if not identified:
-        for ax in axes.flat:
+    any_plotted = False
+    for ax, slot in zip(axes.flat, plot_slots):
+        label = _mode_label_for_slot(fe_res, slot)
+        if label is None:
             ax.set_visible(False)
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        fig.savefig(out_path, dpi=160)
-        plt.close(fig)
-        return
-    for ax, label in zip(axes.flat, identified):
+            continue
         try:
             m = fe_res.mode_by_label(label)
         except KeyError:
             ax.set_visible(False)
             continue
+        any_plotted = True
+        panel_title = slot.slot if slot.status == "identified" else f"{slot.slot} ({coupled_character_label(m.ke_bending_fraction)})"
         # Keep relative amplitude meaningful by scaling to peak vertical motion across chord
         tip_scale = max(
             float(np.max(np.abs(m.w))),
@@ -665,14 +697,18 @@ def _plot_mode_shapes_fe(fe_res: BeamFEResult, out_path: Path) -> None:
         ax.axvline(wing_runtime.actuator_or_default()["y_m"], color="#2e7d32", lw=0.9, ls="-.", alpha=0.8)
 
         ax.set_title(
-            f"{label.capitalize()} (FE mode {m.mode_index}, {m.frequency_hz:.2f} Hz, "
+            f"{panel_title} — {m.mode_label} (mode {m.mode_index}, {m.frequency_hz:.2f} Hz, "
             f"Ub/U={100*m.se_bending_fraction:.0f}%)",
             fontsize=9.5,
         )
         ax.set_ylim(-1.15, 1.15)
         ax.grid(True, alpha=0.25)
-        if label == "1st torsion":
+        if slot.slot == "1st torsion":
             ax.legend(loc="lower left", fontsize=8, frameon=True)
+
+    if not any_plotted:
+        for ax in axes.flat:
+            ax.set_visible(False)
 
     for ax in axes[1, :]:
         ax.set_xlabel("Spanwise coordinate y (m)")
@@ -685,7 +721,10 @@ def _plot_mode_shapes_fe(fe_res: BeamFEResult, out_path: Path) -> None:
         fontsize=10.5,
     )
     series = {}
-    for label in identified:
+    for slot in plot_slots:
+        label = _mode_label_for_slot(fe_res, slot)
+        if label is None:
+            continue
         m = fe_res.mode_by_label(label)
         tip_scale = max(
             float(np.max(np.abs(m.w))),
@@ -716,10 +755,18 @@ def _plot_mode_shapes_rr(
     y = fe_res.y_nodes
     c_half = 0.5 * wing_runtime.geometry_or_default()["chord_c"]
 
-    ordered_labels = ("1st torsion", "1st bending", "2nd torsion", "2nd bending")
-    for ax, label in zip(axes.flat, ordered_labels):
-        m_rr = rr_rebuilt.mode_by_label(label)
-        m_fe = fe_res.mode_by_label(label)
+    plot_slots = select_paired_mode_slots(fe_res.modes)
+    for ax, slot in zip(axes.flat, plot_slots):
+        label = _mode_label_for_slot(fe_res, slot)
+        if label is None:
+            ax.set_visible(False)
+            continue
+        try:
+            m_rr = rr_rebuilt.mode_by_label(label)
+            m_fe = fe_res.mode_by_label(label)
+        except KeyError:
+            ax.set_visible(False)
+            continue
         w_rr, th_rr = rr_rebuilt.evaluate_mode_shape(m_rr.mode_index, y)
 
         # Align RR sign to FE dominant field
@@ -737,13 +784,14 @@ def _plot_mode_shapes_rr(
         ax.plot(y, (c_half * m_fe.theta) / fe_scale, color="#f1948a", lw=1.3, ls="-.", label="FE (c/2) theta(y)")
         ax.axhline(0.0, color="#888888", lw=0.7)
 
+        panel = slot.slot if slot.status == "identified" else f"{slot.slot} ({coupled_character_label(m_fe.ke_bending_fraction)})"
         ax.set_title(
-            f"{label.capitalize()}: RR {m_rr.frequency_hz:.2f} Hz vs FE {m_fe.frequency_hz:.2f} Hz",
+            f"{panel}: RR {m_rr.frequency_hz:.2f} Hz vs FE {m_fe.frequency_hz:.2f} Hz",
             fontsize=9.5,
         )
         ax.set_ylim(-1.15, 1.15)
         ax.grid(True, alpha=0.25)
-        if label == "1st torsion":
+        if slot.slot == "1st torsion":
             ax.legend(loc="lower left", fontsize=7.5, ncol=2, frameon=True)
 
     for ax in axes[1, :]:
@@ -753,10 +801,13 @@ def _plot_mode_shapes_rr(
 
     fig.suptitle("Rayleigh-Ritz (4-mode, rebuilt) vs Converged Beam FE Mode Shapes", fontsize=10.5)
     overlay = {}
-    for label in ordered_labels:
+    for slot in plot_slots:
+        label = _mode_label_for_slot(fe_res, slot)
+        if label is None:
+            continue
         m_rr = rr_rebuilt.mode_by_label(label)
         m_fe = fe_res.mode_by_label(label)
-        overlay[label] = {
+        overlay[slot.slot] = {
             "rr_frequency_hz": float(m_rr.frequency_hz),
             "fe_frequency_hz": float(m_fe.frequency_hz),
         }
@@ -793,14 +844,21 @@ def _plot_mesh_convergence(conv: dict, out_path: Path) -> None:
         plot_labels = sorted(label_set)
 
     for label in plot_labels:
-        freqs = [r["paired_hz"][label] for r in conv["records"]]
         mk = markers.get(label, "o")
         col = colors.get(label, "#333333")
-        ax1.plot(meshes, freqs, marker=mk, color=col, lw=1.7, label=label)
+        mesh_pts = [r["n_elements"] for r in conv["records"] if label in r["paired_hz"]]
+        freqs = [r["paired_hz"][label] for r in conv["records"] if label in r["paired_hz"]]
+        ax1.plot(mesh_pts, freqs, marker=mk, color=col, lw=1.7, label=label)
 
-        errs = [abs(r["rel_diff_vs_finest_pct"][label]) for r in conv["records"][:-1]]
-        errs_safe = [max(e, 1e-6) for e in errs]
-        ax2.loglog(meshes[:-1], errs_safe, marker=mk, color=col, lw=1.7, label=label)
+        err_pts = [
+            (r["n_elements"], abs(r["rel_diff_vs_finest_pct"][label]))
+            for r in conv["records"][:-1]
+            if label in r.get("rel_diff_vs_finest_pct", {})
+        ]
+        if err_pts:
+            mx, errs = zip(*err_pts)
+            errs_safe = [max(e, 1e-6) for e in errs]
+            ax2.loglog(mx, errs_safe, marker=mk, color=col, lw=1.7, label=label)
 
     n_plot = wing_runtime.chosen_beam_n_elements()
     ax1.axvline(n_plot, color="#555555", ls="--", lw=1.0, label=f"Chosen N={n_plot}")
@@ -863,8 +921,12 @@ def _plot_method_comparison(rows: list[dict], out_path: Path) -> None:
     if all(r["mystran_hz"] is not None for r in rows):
         series.append(("MYSTRAN SOL 103", [r["mystran_hz"] for r in rows], "#8bc34a"))
     if _comparison_includes_thesis(rows):
-        series.append(("Thesis analytical ref (p.13)", [r["thesis_analytical_hz"] for r in rows], "#e67e22"))
-        series.append(("RR printed (diagnostic, p.24)", [r["rr_printed_hz"] for r in rows], "#7f8c8d"))
+        th = [r["thesis_analytical_hz"] for r in rows]
+        if all(v is not None for v in th):
+            series.append(("Thesis analytical ref (p.13)", [float(v) for v in th], "#e67e22"))
+        prt = [r["rr_printed_hz"] for r in rows]
+        if all(v is not None for v in prt):
+            series.append(("RR printed (diagnostic, p.24)", [float(v) for v in prt], "#7f8c8d"))
 
     x = np.arange(len(labels))
     width = 0.82 / len(series)
@@ -925,6 +987,10 @@ def _ensure_default_thesis_runtime(repo_root: Path) -> None:
     from afs_wing.loaders import load_wing_config
     from afs_wing.pipeline.stages.section_properties import run_section_properties
 
+    logger.info(
+        "No active wing preset; loading default thesis wing from %s",
+        repo_root / "wings" / "thesis.yaml",
+    )
     thesis = repo_root / "wings" / "thesis.yaml"
     cfg = load_wing_config(thesis)
     sec_dir = repo_root / ".cache" / "section_props_thesis"
@@ -951,12 +1017,12 @@ def run_all() -> dict:
     extra_point_masses = wing_runtime.point_masses_or_default()
     if rr_rebuilt is None:
         rr_comparison_skipped_reason = (
-            "Rayleigh–Ritz comparison skipped: clamped-root shape functions only (root_springs not supported)."
+            "clamped-root shape functions only (root_springs not supported)."
         )
         rr_for_comparison = None
     elif extra_point_masses:
         rr_comparison_skipped_reason = (
-            "Rayleigh–Ritz comparison skipped: point_masses are lumped into the 4-DOF RR mass matrix; "
+            "point_masses are lumped into the 4-DOF RR mass matrix; "
             "MAC pairing against the full FE spectrum is unreliable (use beam FE / MYSTRAN)."
         )
         rr_for_comparison = None

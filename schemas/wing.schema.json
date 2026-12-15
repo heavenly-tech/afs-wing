@@ -164,12 +164,6 @@
           "description": "Run beam FE mesh refinement sweep (CONVERGENCE_MESHES); off for minimal test wings.",
           "title": "Full Mesh Convergence Study",
           "type": "boolean"
-        },
-        "ke_dominant_mode_labeling": {
-          "default": true,
-          "description": "Label modes by KE\u226570% bending/torsion or coupled_N; when false, use shape-based ordinals.",
-          "title": "Ke Dominant Mode Labeling",
-          "type": "boolean"
         }
       },
       "required": [

@@ -111,7 +111,7 @@ Four independent structural formulations are implemented across `02-analytical/s
 ]
 
 #if legacy_thesis [
-  Thesis Table 5 (p.13, thesis values) prints the four analytical eigenvalues from highest to lowest frequency with tentative `"possible ..."` descriptions (#fmt(cmp_rows.at(3).thesis_analytical_hz, digits: 1) Hz #cmp_rows.at(3).thesis_analytical_comment, #fmt(cmp_rows.at(2).thesis_analytical_hz, digits: 1) Hz #cmp_rows.at(2).thesis_analytical_comment, #fmt(cmp_rows.at(1).thesis_analytical_hz, digits: 1) Hz #cmp_rows.at(1).thesis_analytical_comment, #fmt(cmp_rows.at(0).thesis_analytical_hz, digits: 1) Hz #cmp_rows.at(0).thesis_analytical_comment). In the comparison table below, rows follow ascending physical frequency (`1st torsion`, `1st bending`, `2nd torsion`, `2nd bending`); parentheses show the thesis's tentative label on the *same* printed-matrix eigenvalue (often swapped vs energy-based type).
+  Thesis Table 5 (p.13, thesis values) prints the four analytical eigenvalues from highest to lowest frequency with tentative `"possible ..."` descriptions (#fmt(cmp_rows.at(3).thesis_analytical_hz, digits: 1) Hz #cmp_rows.at(3).thesis_analytical_comment, #fmt(cmp_rows.at(2).thesis_analytical_hz, digits: 1) Hz #cmp_rows.at(2).thesis_analytical_comment, #fmt(cmp_rows.at(1).thesis_analytical_hz, digits: 1) Hz #cmp_rows.at(1).thesis_analytical_comment, #fmt(cmp_rows.at(0).thesis_analytical_hz, digits: 1) Hz #cmp_rows.at(0).thesis_analytical_comment). The comparison table lists paired slots (`1st torsion` … `2nd bending`); rows without a mode at ≥70% kinetic bending or torsion share show the coupled KE fraction (`coupled, NN% bending` or torsion) instead of substituting a weaker mode into a bending/torsion label. Thesis Table 5 lists eigenvalues *highest to lowest* with tentative `"possible …"` captions that are often *swapped* versus energy-based `1st torsion` / `1st bending` ordering at similar frequencies (printed-matrix RR diagnostic).
 ]
 
 #if rr_cmp_skip != none [
@@ -194,10 +194,12 @@ Because $G J$ is low relative to $E I$, the continuous beam idealisation has sev
   caption: [Normalized bending $w(y)$ and scaled twist $(c/2) theta(y)$ mode shapes for the four paired modes from the converged consistent-mass Beam FE model ($N = #data.beam_fe.chosen_n_elements$).],
 )
 
-#figure(
-  image("figures/mode_shapes_rr.png", width: 96%),
-  caption: [Overlay of the 4-mode rebuilt Rayleigh-Ritz baseline mode shapes against the converged Beam FE mode shapes. The 2-term polynomial bending basis $(y/b)^2, (y/b)^3$ visibly stiffens 2nd bending.],
-)
+#if rr_prt != none [
+  #figure(
+    image("figures/mode_shapes_rr.png", width: 96%),
+    caption: [Overlay of the 4-mode rebuilt Rayleigh-Ritz baseline mode shapes against the converged Beam FE mode shapes. The 2-term polynomial bending basis $(y/b)^2, (y/b)^3$ visibly stiffens 2nd bending.],
+  )
+]
 
 = How it was validated
 
@@ -254,19 +256,21 @@ At the chosen mesh $N = #conv.chosen_n_elements$, the maximum relative frequency
       [*Max $|Delta f|$ vs $N=#conv.finest_n_elements$*],
     ),
     ..conv.records.map(r => {
-      let max_err = calc.max(
-        calc.abs(r.rel_diff_vs_finest_pct.at("1st torsion")),
-        calc.abs(r.rel_diff_vs_finest_pct.at("1st bending")),
-        calc.abs(r.rel_diff_vs_finest_pct.at("2nd torsion")),
-        calc.abs(r.rel_diff_vs_finest_pct.at("2nd bending")),
-      )
+      let pct = r.rel_diff_vs_finest_pct
+      let max_err = 0.0
+      for k in ("1st torsion", "1st bending", "2nd torsion", "2nd bending") {
+        if k in pct {
+          max_err = calc.max(max_err, calc.abs(pct.at(k)))
+        }
+      }
+      let hz_pair(label) = if label in r.paired_hz { fmt(r.paired_hz.at(label), digits: 3) } else { "—" }
       (
         str(r.n_elements),
         str(r.elements_per_section),
-        fmt(r.paired_hz.at("1st torsion"), digits: 3),
-        fmt(r.paired_hz.at("1st bending"), digits: 3),
-        fmt(r.paired_hz.at("2nd torsion"), digits: 3),
-        fmt(r.paired_hz.at("2nd bending"), digits: 3),
+        hz_pair("1st torsion"),
+        hz_pair("1st bending"),
+        hz_pair("2nd torsion"),
+        hz_pair("2nd bending"),
         fmt(max_err, digits: 4) + "%",
       )
     }).flatten(),

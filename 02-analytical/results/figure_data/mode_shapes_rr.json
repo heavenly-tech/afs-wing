@@ -101,19 +101,19 @@
   "pair_frequencies_hz": {
     "1st torsion": {
       "rr_frequency_hz": 15.382108149585333,
-      "fe_frequency_hz": 14.980069039939153
+      "fe_frequency_hz": 14.980067693952087
     },
     "1st bending": {
       "rr_frequency_hz": 43.58523315478388,
-      "fe_frequency_hz": 42.53428002950205
+      "fe_frequency_hz": 42.53427970310485
     },
     "2nd torsion": {
       "rr_frequency_hz": 80.07668618704335,
-      "fe_frequency_hz": 62.785670331999285
+      "fe_frequency_hz": 62.78567052289654
     },
     "2nd bending": {
       "rr_frequency_hz": 347.1604207537768,
-      "fe_frequency_hz": 225.60863785552212
+      "fe_frequency_hz": 225.60863782073548
     }
   }
 }

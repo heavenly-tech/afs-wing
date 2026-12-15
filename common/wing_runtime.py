@@ -40,7 +40,6 @@ class ActiveWing:
     include_thesis_fe_model_summary: bool
     emit_rr_printed_matrix_diagnostics: bool
     full_mesh_convergence_study: bool
-    ke_dominant_mode_labeling: bool
     sections: tuple[WingSection, ...]
     span_b: float
     chord_c: float
@@ -89,9 +88,6 @@ def full_mesh_convergence_study() -> bool:
     return bool(a and a.full_mesh_convergence_study)
 
 
-def ke_dominant_mode_labeling() -> bool:
-    a = get()
-    return True if a is None else a.ke_dominant_mode_labeling
 
 
 def assert_supported_config(config: WingConfig) -> None:
@@ -172,7 +168,6 @@ def activate_from_config(config: WingConfig, strips: list[SectionStripOutput]) -
         include_thesis_fe_model_summary=ann.include_thesis_fe_model_summary,
         emit_rr_printed_matrix_diagnostics=ann.emit_rr_printed_matrix_diagnostics,
         full_mesh_convergence_study=ann.full_mesh_convergence_study,
-        ke_dominant_mode_labeling=ann.ke_dominant_mode_labeling,
         sections=sections,
         span_b=config.planform.span_m,
         chord_c=config.planform.root_chord_m,

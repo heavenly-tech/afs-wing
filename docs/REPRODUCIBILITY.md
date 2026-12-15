@@ -34,7 +34,7 @@ Measurement **git HEAD** when spread was recorded: `1ac1dd92687cbacf7cb191cf2ebe
 
 **Same-architecture drift:** after `make all` on **x86_64**, `scripts/measure-mystran-verify-drift.py` reports **`max_abs_hz=0`** across all **16** MYSTRAN Hz leaves (`12` in `summary.json`, `4` in `figure_data/method_comparison.json`; see `scripts/mystran_verify_leaves.py`). One committed baseline; no per-arch pinning.
 
-Default verify **`MYSTRAN_HZ_ATOL=3×10⁻⁴` Hz** (Kepler decision): measured cross-arch spread `1.77×10⁻⁴` leaves only ~13% margin under `2×10⁻⁴`; `3×10⁻⁴` still catches a **0.001 Hz** MYSTRAN shift. **`MYSTRAN_RTOL` remains `1e-6`.** Store MYSTRAN Hz in JSON with **full parser precision** (≥6 significant figures; do not round to 5 decimals in `summary.json` / `figure_data`).
+Default verify **`MYSTRAN_HZ_ATOL=3×10⁻⁴` Hz** (Kepler decision): measured cross-arch spread `1.77×10⁻⁴` leaves only ~13% margin under `2×10⁻⁴`; `3×10⁻⁴` still catches a **0.001 Hz** MYSTRAN shift. **`MYSTRAN_RTOL` remains `1e-6`.** Worst-case **`rel_diff` spread** on MYSTRAN Hz leaves (arm64 regen vs x86_64 HEAD): **`2.812624×10⁻⁶`**. Store MYSTRAN Hz in JSON with **full parser precision** (≥6 significant figures; do not round to 5 decimals in `summary.json` / `figure_data`).
 
 ### Verify pass rule (physical Hz)
 
@@ -74,11 +74,13 @@ atol_pp = 100 × 2 × rtol_base × METRIC_SAFETY
 | Input class | `rtol_base` | `atol_pp` (pp) |
 | --- | ---: | ---: |
 | Computed | `1e-5` | **`1e-2`** (0.01 pp) |
-| MYSTRAN | `1e-5` | **`1e-2`** (0.01 pp) |
+| MYSTRAN | `1e-6` | **`1e-2`** (0.01 pp) |
 
 `rtol` on metrics is still `rtol_base`; the absolute floor absorbs near-zero relative-error values and cross-architecture drift on differenced quantities.
 
-| **Derived metrics** (`*_pct`, `rel_error`, `diff_*`, `*_vs_*`) | `1e-5` | see §Derived metrics | Percent / error / difference leaves on computed inputs; same rule when the JSON path names `mystran`. |
+| Class | `rtol` | `atol` | Applies to |
+| --- | ---: | ---: | --- |
+| **Derived metrics** (`*_pct`, `rel_error`, `diff_*`, `*_vs_*`) | `1e-5` | see §Derived metrics | Percent / error / difference leaves on computed inputs; MYSTRAN-named paths use the MYSTRAN class when the leaf is an Hz comparison. |
 | **Normalized shapes** | `1e-5` | `1e-5` | Any `*_normalized` mode-shape ordinate in `figure_data` (e.g. `w_normalized`, `theta_normalized`, `twist_c_half_normalized`). |
 | **Thesis literals** | `0` | `0` | `thesis_analytical_hz`, `thesis_reference`, `modal_table5`, etc. (exact). |
 
@@ -110,20 +112,26 @@ python3 scripts/verify-generated-artifacts.py --self-check
 
 ## Root spring stiffness sweep (beam FE)
 
-Boundary: `kw = ks = k`, `kt = 1` N·m/rad on the thesis preset, `n_elements = 96`, consistent mass. Springs above **`STIFF_SPRING_CLAMP_RATIO = 1e8`** times the local cantilever scale (`12 EI/le³`, `4 EI/le`, `GJ/le` at the root element) are treated as clamped with a logged warning (`01-structure/src/structure/beam_fe.py`). Independent check: **50-digit mpmath Rayleigh quotient** on the plain `scipy.linalg.eigh` mode shape (`structure/spring_mpmath_reference.py`) — agrees with `solve_beam_fe` within **0.02 Hz** once bending DOFs are clamped (≈**1.368 Hz** torsion-dominated plateau).
+Boundary: `kw = ks = k`, `kt = 1` N·m/rad on the thesis preset sections, consistent mass. Springs above **`STIFF_SPRING_CLAMP_RATIO = 1e8`** times the local cantilever scale (`12 EI/le³`, `4 EI/le`, `GJ/le` at the root element) are treated as clamped with a logged warning (`01-structure/src/structure/beam_fe.py`). **Independent reference:** `01-structure/src/structure/independent_spring_reference.py` assembles the same cantilever FE and adds unclamped diagonal springs at 50-digit precision (`mpmath`, Cholesky reduction of `M`, no imports from `beam_fe`). Production `solve_beam_fe` uses Cholesky reduction plus inverse iteration (`_generalized_eigh`); at `n_elements = 12` it must match the independent reference to **`rel ≤ 1e-4`** across ratios `1e2` … `1e12` and **`10**7.9`** (~`7.94×10^7`). Stiff-spring plateaus near **~1.367827 Hz**.
 
-| `k / k_w,ref` | 1st mode `beam_fe` (Hz) | mpmath ref (Hz) |
-| --- | ---: | ---: |
-| `1e2` | 1.9160 | 29.1462 |
-| `1e3` | 35.7141 | 44.6264 |
-| `1e4` | 1.3669 | 1.3678 |
-| `1e5` | 1.3697 | 1.3678 |
-| `1e6` | 1.4801 | 1.3684 |
-| `1e7` | 28.9243 | 28.9203 |
-| `1e7.9` (`1.9e7`) | 28.9242 | 28.9202 |
-| `1e8` – `1e12` | 1.3679 | 1.3678 |
+<!-- spring-sweep-begin -->
+| `k / k_w,ref` | Independent mpmath @ n=12 (Hz) | `beam_fe` @ n=12 (Hz) | `beam_fe` @ n=96 (Hz) |
+| --- | ---: | ---: | ---: |
+| `100` | 1.367827 | 1.367827 | 1.367824 |
+| `1000` | 1.367827 | 1.367827 | 1.367824 |
+| `10000` | 1.367827 | 1.367827 | 1.367824 |
+| `100000` | 1.367827 | 1.367827 | 1.367824 |
+| `1e+06` | 1.367827 | 1.367827 | 1.367824 |
+| `1e+07` | 1.367827 | 1.367827 | 1.367824 |
+| `10^7.9` (~`7.94×10^7`) | 1.367827 | 1.367827 | 1.367824 |
+| `1e+08` | 1.367827 | 1.367827 | 1.367824 |
+| `1e+09` | 1.367827 | 1.367827 | 1.367824 |
+| `1e+10` | 1.367827 | 1.367827 | 1.367824 |
+| `1e+11` | 1.367827 | 1.367827 | 1.367824 |
+| `1e+12` | 1.367827 | 1.367827 | 1.367824 |
+<!-- spring-sweep-end -->
 
-Ill-conditioned intermediate ratios can excite spurious GEP modes in the plain-eigh reference; the production solver uses diagonal equilibration and SVD fallback (`_generalized_eigh`).
+Table regenerated by `scripts/generate-spring-sweep-doc.py` during `make results`.
 
 ## Local workflow
 

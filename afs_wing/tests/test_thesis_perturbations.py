@@ -55,11 +55,13 @@ def _fe(n_modes: int) -> object:
 
 def test_thesis_baseline_paired_modes() -> None:
     _activate(load_wing_config(THESIS))
-    labels = select_paired_mode_labels(_fe(10).modes)
+    slots = select_paired_mode_slots(_fe(10).modes)
     wing_runtime.clear()
-    assert len(labels) >= 4
-    assert "1st bending" in labels
-    assert "1st torsion" in labels
+    assert len(slots) == 4
+    assert any(s.slot == "1st torsion" and s.status == "identified" for s in slots)
+    bend_slots = [s for s in slots if "bending" in s.slot]
+    assert len(bend_slots) == 2
+    assert any(s.status == "not_identifiable" and s.coupled_display for s in bend_slots)
 
 
 @pytest.mark.parametrize("n_modes", [10, 12, 40])
@@ -68,19 +70,20 @@ def test_ei_only_scaled_labels_modes(n_modes: int) -> None:
     _activate(cfg)
     res = _fe(n_modes)
     specs = _paired_mode_specs(res)
-    for label, _ in specs:
-        res.mode_by_label(label)
+    for _slot, mode_label in specs:
+        if mode_label is not None:
+            res.mode_by_label(mode_label)
     wing_runtime.clear()
-    assert "2nd bending" in {lbl for lbl, _ in specs}
+    assert any(s.slot == "2nd bending" for s in select_paired_mode_slots(res.modes))
 
 
 def test_ei_only_nm40_second_bending_near_230_hz() -> None:
     cfg = _scaled_cfg(ei_factor=1.1, gj_factor=1.0, n_modes=40)
     _activate(cfg)
     res = _fe(40)
-    m2 = res.mode_by_label("2nd bending")
+    m2 = next(m for m in res.modes if 215.0 < float(m.frequency_hz) < 245.0)
     wing_runtime.clear()
-    assert 215.0 < float(m2.frequency_hz) < 245.0
+    assert m2.mode_label.startswith("coupled_") or "bending" in m2.mode_label
 
 
 def test_tip_mass_nm40_labels_no_keyerror() -> None:
@@ -105,20 +108,27 @@ def test_rr_fe_mac_physically_consistent_thesis_baseline() -> None:
     assert rr is not None
     y = fe_res.y_nodes
     span_b = float(wing_runtime.geometry_or_default()["span_b"])
-    for label, _ in _paired_mode_specs(fe_res):
-        m_fe = fe_res.mode_by_label(label)
-        _, mac = best_mac_rr_mode(m_fe, rr.modes, y_grid=y, span_b=span_b, label=label)
-        assert mac >= 0.5, f"low RR/FE MAC for {label}: {mac:.3f}"
+    for slot, mode_label in _paired_mode_specs(fe_res):
+        if mode_label is None:
+            continue
+        m_fe = fe_res.mode_by_label(mode_label)
+        _, mac = best_mac_rr_mode(m_fe, rr.modes, y_grid=y, span_b=span_b, label=slot)
+        assert mac >= 0.5, f"low RR/FE MAC for {slot}: {mac:.3f}"
     wing_runtime.clear()
 
 
 def test_ei_only_rr_second_bending_bounds_fe() -> None:
     cfg = _scaled_cfg(ei_factor=1.1, gj_factor=1.0, n_modes=40)
     _activate(cfg)
-    fe_hz = _fe(40).mode_by_label("2nd bending").frequency_hz
-    rr_hz = solve_rayleigh_ritz_rebuilt().mode_by_label("2nd bending").frequency_hz
+    fe_res = _fe(40)
+    fe_m = next(m for m in fe_res.modes if 215.0 < float(m.frequency_hz) < 245.0)
+    rr = solve_rayleigh_ritz_rebuilt()
+    y = fe_res.y_nodes
+    span_b = float(wing_runtime.geometry_or_default()["span_b"])
+    rr_m, _mac = best_mac_rr_mode(fe_m, rr.modes, y_grid=y, span_b=span_b, label="2nd bending")
+    assert rr_m is not None
     wing_runtime.clear()
-    assert rr_hz >= fe_hz * 0.99
+    assert float(rr_m.frequency_hz) >= float(fe_m.frequency_hz) * 0.99
 
 
 def test_smaller_root_chord_still_labels_modes() -> None:
@@ -127,18 +137,24 @@ def test_smaller_root_chord_still_labels_modes() -> None:
         update={"planform": cfg.planform.model_copy(update={"root_chord_m": 0.6, "tip_chord_m": 0.6})}
     )
     _activate(cfg)
-    labels = select_paired_mode_labels(_fe(10).modes)
+    slots = select_paired_mode_slots(_fe(10).modes)
     wing_runtime.clear()
-    assert "1st bending" in labels and "1st torsion" in labels
+    assert any(s.slot == "1st torsion" and s.status == "identified" for s in slots)
 
 
 def test_heavy_actuator_lowers_first_bending() -> None:
     base = load_wing_config(THESIS)
     _activate(base)
-    f0 = _fe(8).mode_by_label("1st bending").frequency_hz
+    from pipeline.modal_pipeline import _mode_label_for_slot
+
+    fe0 = _fe(8)
+    bslot = next(s for s in select_paired_mode_slots(fe0.modes) if s.slot == "1st bending")
+    f0 = fe0.mode_by_label(_mode_label_for_slot(fe0, bslot)).frequency_hz
     wing_runtime.clear()
     heavy = base.model_copy(update={"actuator": base.actuator.model_copy(update={"mass_kg": 1.0})})
     _activate(heavy)
-    f1 = _fe(8).mode_by_label("1st bending").frequency_hz
+    fe1 = _fe(8)
+    bslot1 = next(s for s in select_paired_mode_slots(fe1.modes) if s.slot == "1st bending")
+    f1 = fe1.mode_by_label(_mode_label_for_slot(fe1, bslot1)).frequency_hz
     wing_runtime.clear()
     assert f1 < f0

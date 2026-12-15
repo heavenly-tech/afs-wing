@@ -37,6 +37,7 @@ test:
 results:
 	$(PYTHON) 02-analytical/run.py
 	$(PYTHON) 01-structure/run.py
+	$(PYTHON) scripts/generate-spring-sweep-doc.py
 	$(PYTHON) 03-aero/targets.py
 	$(PYTHON) 04-flutter/targets.py
 	$(PYTHON) 05-control/targets.py

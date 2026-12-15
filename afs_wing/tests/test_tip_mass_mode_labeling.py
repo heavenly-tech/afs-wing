@@ -33,7 +33,6 @@ def _run_tip_mass(n_modes: int):
     ]
     cfg_dict["analysis"] = copy.deepcopy(base["analysis"])
     cfg_dict["analysis"]["n_modes"] = n_modes
-    cfg_dict["analysis"]["ke_dominant_mode_labeling"] = True
     _SEC.mkdir(parents=True, exist_ok=True)
     p = _SEC / f"tip_n{n_modes}.yaml"
     yaml.safe_dump(cfg_dict, p.open("w"), default_flow_style=False)
@@ -92,6 +91,8 @@ def test_tip_mass_ke_labels_and_pairing_slots(n_modes: int) -> None:
         second_b = slots[3]
         assert second_b.slot == "2nd bending"
         assert second_b.status == "not_identifiable"
+        if second_b.coupled_display is not None:
+            assert second_b.coupled_display.startswith("coupled,")
 
         at_21 = next(m for m in relabeled if abs(m.frequency_hz - 21.3) < 0.5)
         assert at_21.mode_label == "coupled_1"

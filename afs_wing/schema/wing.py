@@ -244,10 +244,6 @@ class Analysis(BaseModel):
         default=False,
         description="Run beam FE mesh refinement sweep (CONVERGENCE_MESHES); off for minimal test wings.",
     )
-    ke_dominant_mode_labeling: bool = Field(
-        default=True,
-        description="Label modes by KE≥70% bending/torsion or coupled_N; when false, use shape-based ordinals.",
-    )
 
 
 class WingConfig(BaseModel):

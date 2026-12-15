@@ -9,6 +9,7 @@ __pycache__/
 dist/
 build/
 .ci-cache/
+.cache/
 .woodpecker-path.env
 
 # Compiled PDF outputs
@@ -54,3 +55,4 @@ MYSTRAN.INI
 .DS_Store
 *.swp
 *~
+.venv-ci/

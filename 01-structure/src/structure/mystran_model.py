@@ -27,6 +27,7 @@ from pyNastran.bdf.bdf import BDF
 from pyNastran.bdf.case_control_deck import CaseControlDeck
 
 from common import wing_runtime
+from common.mode_labeling import count_interior_sign_changes, relabel_modes_by_shape
 from common.thesis_data import WingSection
 from .beam_fe import assemble_beam_fe, validate_beam_mesh_nodes, _resolve_fe_kwargs
 
@@ -470,6 +471,8 @@ def run_mystran_modal(
                 mode_label=label,
             )
         )
+
+    modes = relabel_modes_by_shape(tuple(modes))
 
     return MystranResult(
         available=True,

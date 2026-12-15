@@ -1,17 +1,16 @@
-"""Assign bending/torsion ordinals from KE dominance (strict) or shape (legacy thesis)."""
+"""Assign bending/torsion ordinals from KE dominance; coupled_N otherwise."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Literal, Protocol, Sequence, TypeVar
 
-import numpy as np
+LiteralKind = Literal["bending", "torsion"]
 
-from common import wing_runtime
+import numpy as np
 
 T = TypeVar("T", bound="LabeledMode")
 
-# Must match beam_fe.py character cut (ke_bending_fraction).
 KE_DOMINANT_FRACTION = 0.70
 
 
@@ -41,16 +40,14 @@ _ORDINALS = {
 
 @dataclass(frozen=True)
 class PairedModeSlot:
-    """One cross-method comparison row (canonical 1st/2nd bending or torsion slot)."""
-
     slot: str
     status: Literal["identified", "not_identifiable"]
     mode_label: str | None
     reason: str | None
+    coupled_display: str | None = None
 
 
 def count_interior_sign_changes(arr: np.ndarray, tol: float = 1e-6) -> int:
-    """Count sign crossings of a 1-D mode shape away from the clamped root."""
     tail = arr[1:]
     scale = float(np.max(np.abs(tail)))
     if scale == 0.0:
@@ -74,55 +71,32 @@ def _ordinal_label(kind: str, i: int) -> str:
     return f"{_ORDINALS.get(i, f'{i}th')} {kind}"
 
 
-def _legacy_bending_candidate(m: LabeledMode) -> bool:
-    if m.character == "torsion":
-        return False
-    if m.character == "bending":
-        return True
-    wn = int(m.w_interior_nodes)
-    tn = int(m.theta_interior_nodes)
-    if wn < tn:
-        return True
-    if tn < wn:
-        return False
-    return float(m.ke_bending_fraction) >= 0.5
+def _slot_ordinal(slot: str) -> int:
+    return int(slot.split()[0].rstrip("thrdndst"))
 
 
-def _legacy_torsion_candidate(m: LabeledMode) -> bool:
-    if m.character == "bending":
-        return False
-    if m.character == "torsion":
-        return True
-    wn = int(m.w_interior_nodes)
-    tn = int(m.theta_interior_nodes)
-    if tn < wn:
-        return True
-    if wn < tn:
-        return False
-    return float(m.ke_bending_fraction) < 0.5
+def coupled_character_label(ke_bending_fraction: float) -> str:
+    """KE band label for slots without a 70%-dominant mode (from computed partition)."""
+    pct = int(round(100.0 * float(ke_bending_fraction)))
+    dom = "bending" if ke_bending_fraction >= 0.5 else "torsion"
+    return f"coupled, {pct}% {dom}"
 
 
-def _relabel_legacy_shape(modes: Sequence[T]) -> dict[int, str]:
-    """Thesis baseline: shape pools with torsion/bending ordinals monotonic in frequency."""
-    by_freq = sorted(modes, key=lambda m: m.frequency_hz)
-    label_by_id: dict[int, str] = {}
-
-    tor_sorted = [m for m in by_freq if _legacy_torsion_candidate(m)]
-    for i, m in enumerate(tor_sorted, start=1):
-        label_by_id[id(m)] = _ordinal_label("torsion", i)
-
-    bend_sorted = [m for m in by_freq if _legacy_bending_candidate(m)]
-    for i, m in enumerate(bend_sorted, start=1):
-        label_by_id[id(m)] = _ordinal_label("bending", i)
-
-    return label_by_id
+def dominant_kind_candidates(
+    modes: Sequence[LabeledMode],
+    kind: LiteralKind,
+) -> list[LabeledMode]:
+    want_bending = kind == "bending"
+    return [
+        m
+        for m in sorted(modes, key=lambda x: x.frequency_hz)
+        if (float(m.ke_bending_fraction) >= 0.5) == want_bending
+    ]
 
 
 def _relabel_strict_ke(modes: Sequence[T]) -> dict[int, str]:
-    """KE ≥ 70% bend or torsion only; otherwise coupled_N in ascending frequency."""
     by_freq = sorted(modes, key=lambda m: m.frequency_hz)
     label_by_id: dict[int, str] = {}
-
     bend_i = 1
     tor_i = 1
     coupled_i = 1
@@ -144,11 +118,7 @@ def relabel_modes_by_shape(modes: Sequence[T]) -> tuple[T, ...]:
         return ()
 
     by_freq = sorted(modes, key=lambda m: m.frequency_hz)
-    if not wing_runtime.ke_dominant_mode_labeling():
-        label_by_id = _relabel_legacy_shape(modes)
-    else:
-        label_by_id = _relabel_strict_ke(modes)
-
+    label_by_id = _relabel_strict_ke(modes)
     for i, m in enumerate(by_freq, start=1):
         label_by_id.setdefault(id(m), f"mode_{i}")
 
@@ -167,58 +137,54 @@ def relabel_modes_by_shape(modes: Sequence[T]) -> tuple[T, ...]:
     return tuple(out)
 
 
+def _comparison_slot_order(
+    *,
+    bending_count: int,
+    torsion_count: int,
+) -> tuple[str, ...]:
+    return tuple(
+        _ordinal_label(kind, n)
+        for n in range(1, max(bending_count, torsion_count) + 1)
+        for kind in ("torsion", "bending")
+        if (kind == "torsion" and n <= torsion_count) or (kind == "bending" and n <= bending_count)
+    )
+
+
 def select_paired_mode_slots(
     modes: Sequence[LabeledMode],
     *,
     bending_count: int = 2,
     torsion_count: int = 2,
 ) -> tuple[PairedModeSlot, ...]:
-    """Resolve comparison slots; never substitute a coupled mode on non-legacy wings."""
     relabeled = relabel_modes_by_shape(modes)
-    # Ascending physical frequency pairing on the thesis wing (1T, 1B, 2T, 2B).
-    order_slots = tuple(
-        _ordinal_label(kind, n)
-        for n in range(1, max(bending_count, torsion_count) + 1)
-        for kind in ("torsion", "bending")
-        if (kind == "torsion" and n <= torsion_count) or (kind == "bending" and n <= bending_count)
-    )
-    present = {m.mode_label: m for m in relabeled}
-    out: list[PairedModeSlot] = []
-
-    if not wing_runtime.ke_dominant_mode_labeling():
-        for slot in order_slots:
-            if slot in present:
-                out.append(PairedModeSlot(slot, "identified", slot, None))
-            else:
-                out.append(
-                    PairedModeSlot(
-                        slot,
-                        "not_identifiable",
-                        None,
-                        f"No FE mode carries label {slot!r} after shape relabel",
-                    )
-                )
-        return tuple(out)
+    order_slots = _comparison_slot_order(bending_count=bending_count, torsion_count=torsion_count)
 
     bend_n = 0
     tor_n = 0
+    identified: dict[str, PairedModeSlot] = {}
     for m in sorted(relabeled, key=lambda x: x.frequency_hz):
         if is_ke_bending_dominant(m):
             bend_n += 1
             if bend_n <= bending_count:
-                out.append(PairedModeSlot(_ordinal_label("bending", bend_n), "identified", m.mode_label, None))
+                slot = _ordinal_label("bending", bend_n)
+                identified[slot] = PairedModeSlot(slot, "identified", m.mode_label, None)
         elif is_ke_torsion_dominant(m):
             tor_n += 1
             if tor_n <= torsion_count:
-                out.append(PairedModeSlot(_ordinal_label("torsion", tor_n), "identified", m.mode_label, None))
+                slot = _ordinal_label("torsion", tor_n)
+                identified[slot] = PairedModeSlot(slot, "identified", m.mode_label, None)
 
-    identified = {s.slot: s for s in out if s.status == "identified"}
     final: list[PairedModeSlot] = []
     for slot in order_slots:
         if slot in identified:
             final.append(identified[slot])
         else:
-            kind = "torsion" if "torsion" in slot else "bending"
+            kind: Literal["bending", "torsion"] = "torsion" if "torsion" in slot else "bending"
+            ordinal = _slot_ordinal(slot)
+            cands = dominant_kind_candidates(relabeled, kind)
+            coupled_disp = None
+            if len(cands) >= ordinal:
+                coupled_disp = coupled_character_label(cands[ordinal - 1].ke_bending_fraction)
             final.append(
                 PairedModeSlot(
                     slot,
@@ -226,6 +192,7 @@ def select_paired_mode_slots(
                     None,
                     f"No mode with KE-{kind} fraction ≥ {KE_DOMINANT_FRACTION:.0%} "
                     f"for {slot} (strong coupling in this spectrum)",
+                    coupled_disp,
                 )
             )
     return tuple(final)
@@ -237,17 +204,11 @@ def select_paired_mode_labels(
     bending_count: int = 2,
     torsion_count: int = 2,
 ) -> list[str]:
-    """Labels for modes used in pairing (legacy thesis only; raises if any slot missing)."""
-    slots = select_paired_mode_slots(
-        modes, bending_count=bending_count, torsion_count=torsion_count
-    )
-    missing = [s for s in slots if s.status != "identified"]
-    if missing and not wing_runtime.ke_dominant_mode_labeling():
-        raise ValueError(
-            "Paired comparison requires shape-based labels "
-            f"{[s.slot for s in slots]} but missing: {missing}"
-        )
-    return [s.mode_label for s in slots if s.status == "identified" and s.mode_label]
+    return [
+        s.mode_label
+        for s in select_paired_mode_slots(modes, bending_count=bending_count, torsion_count=torsion_count)
+        if s.status == "identified" and s.mode_label
+    ]
 
 
 MAC_PAIR_MIN = 0.8
