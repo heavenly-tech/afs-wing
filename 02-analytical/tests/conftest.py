@@ -14,7 +14,7 @@ _THESIS_SEC_DIR = Path("/tmp/afs-wing-thesis-sections")
 
 @pytest.fixture(autouse=True)
 def _thesis_wing_runtime() -> None:
-    """Activate thesis.yaml so solver tests use the legacy reproduction wing."""
+    """Activate thesis.yaml so solver tests use the Bristol reproduction preset."""
     wing_runtime.clear()
     cfg = load_wing_config(ROOT / "wings" / "thesis.yaml")
     sec = run_section_properties(cfg, {}, _THESIS_SEC_DIR)

@@ -4,52 +4,52 @@
       "span_b": 1.5,
       "chord_c": 0.5,
       "airfoil": "NACA 0020",
-      "wind_tunnel_ft": "5x7",
-      "x_ac": 0.125,
       "ysr": 0.5,
       "yst": 1.0,
       "xs": 0.35,
       "g_chord_fraction": 0.3,
-      "page_ref": "thesis p.10-11, p.23"
+      "page_ref": "wing configuration",
+      "wind_tunnel_ft": "5x7",
+      "x_ac": 0.125
     },
     "sections": [
       {
-        "name": "inner",
+        "name": "strip_0",
         "y_start": 0.0,
         "y_end": 0.5,
         "ei": 4245.0,
         "gj": 79.5,
         "xf": 0.149,
         "rho_a": 0.256,
-        "page_ref": "thesis p.23 (App. B)"
+        "page_ref": "wing configuration"
       },
       {
-        "name": "middle",
+        "name": "strip_1",
         "y_start": 0.5,
         "y_end": 1.0,
         "ei": 4870.0,
         "gj": 116.8,
         "xf": 0.184,
         "rho_a": 0.716,
-        "page_ref": "thesis p.23 (App. B)"
+        "page_ref": "wing configuration"
       },
       {
-        "name": "outer",
+        "name": "strip_2",
         "y_start": 1.0,
         "y_end": 1.5,
         "ei": 4473.0,
         "gj": 103.9,
         "xf": 0.171,
         "rho_a": 0.27,
-        "page_ref": "thesis p.23 (App. B)"
+        "page_ref": "wing configuration"
       }
     ],
     "actuator": {
       "mass_kg": 0.38,
       "x_m": 0.3,
       "y_m": 0.75,
-      "section": "middle",
-      "page_ref": "thesis p.12, p.23"
+      "section": "from_config",
+      "page_ref": "wing configuration"
     },
     "thesis_fe_model": {
       "solver": "MSC Nastran/Patran SOL 103",

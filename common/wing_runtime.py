@@ -36,7 +36,11 @@ class RuntimeRootSprings:
 @dataclass(frozen=True)
 class ActiveWing:
     preset_name: str
-    thesis_legacy: bool
+    include_thesis_table5_reference: bool
+    include_thesis_fe_model_summary: bool
+    emit_rr_printed_matrix_diagnostics: bool
+    full_mesh_convergence_study: bool
+    ke_dominant_mode_labeling: bool
     sections: tuple[WingSection, ...]
     span_b: float
     chord_c: float
@@ -65,11 +69,29 @@ def clear() -> None:
     _active = None
 
 
-def is_thesis_legacy() -> bool:
+def include_thesis_table5_reference() -> bool:
     a = get()
-    if a is None:
-        return True
-    return a.thesis_legacy
+    return bool(a and a.include_thesis_table5_reference)
+
+
+def include_thesis_fe_model_summary() -> bool:
+    a = get()
+    return bool(a and a.include_thesis_fe_model_summary)
+
+
+def emit_rr_printed_matrix_diagnostics() -> bool:
+    a = get()
+    return bool(a and a.emit_rr_printed_matrix_diagnostics)
+
+
+def full_mesh_convergence_study() -> bool:
+    a = get()
+    return bool(a and a.full_mesh_convergence_study)
+
+
+def ke_dominant_mode_labeling() -> bool:
+    a = get()
+    return True if a is None else a.ke_dominant_mode_labeling
 
 
 def assert_supported_config(config: WingConfig) -> None:
@@ -143,16 +165,14 @@ def activate_from_config(config: WingConfig, strips: list[SectionStripOutput]) -
             k_bending_slope_nm_rad=config.boundary.k_bending_slope_nm_rad,
             k_torsion_nm_rad=config.boundary.k_torsion_nm_rad,
         )
-    from afs_wing.schema.boundary import ClampedRootBoundary
-
-    legacy = (
-        config.meta.name == "thesis"
-        and not config.point_masses
-        and isinstance(config.boundary, ClampedRootBoundary)
-    )
+    ann = config.analysis
     _active = ActiveWing(
         preset_name=config.meta.name,
-        thesis_legacy=legacy,
+        include_thesis_table5_reference=ann.include_thesis_table5_reference,
+        include_thesis_fe_model_summary=ann.include_thesis_fe_model_summary,
+        emit_rr_printed_matrix_diagnostics=ann.emit_rr_printed_matrix_diagnostics,
+        full_mesh_convergence_study=ann.full_mesh_convergence_study,
+        ke_dominant_mode_labeling=ann.ke_dominant_mode_labeling,
         sections=sections,
         span_b=config.planform.span_m,
         chord_c=config.planform.root_chord_m,
@@ -162,9 +182,9 @@ def activate_from_config(config: WingConfig, strips: list[SectionStripOutput]) -
         point_masses=point_masses,
         boundary_type=btype,
         root_springs=springs,
-        beam_n_elements=config.analysis.beam_n_elements,
-        n_modes=config.analysis.n_modes,
-        run_mystran=config.analysis.run_mystran,
+        beam_n_elements=ann.beam_n_elements,
+        n_modes=ann.n_modes,
+        run_mystran=ann.run_mystran,
         airfoil=naca,
         control_surface={
             "ysr": cs.y_start_m,
@@ -195,7 +215,7 @@ def geometry_or_default() -> dict:
         "g_chord_fraction": a.control_surface["g_chord_fraction"],
         "page_ref": "wing configuration",
     }
-    if a.thesis_legacy:
+    if a.include_thesis_fe_model_summary:
         geo["wind_tunnel_ft"] = WING_GEOMETRY.get("wind_tunnel_ft", "")
         geo["x_ac"] = WING_GEOMETRY["x_ac"]
     return geo

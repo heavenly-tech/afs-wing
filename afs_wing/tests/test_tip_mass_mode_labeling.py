@@ -33,6 +33,7 @@ def _run_tip_mass(n_modes: int):
     ]
     cfg_dict["analysis"] = copy.deepcopy(base["analysis"])
     cfg_dict["analysis"]["n_modes"] = n_modes
+    cfg_dict["analysis"]["ke_dominant_mode_labeling"] = True
     _SEC.mkdir(parents=True, exist_ok=True)
     p = _SEC / f"tip_n{n_modes}.yaml"
     yaml.safe_dump(cfg_dict, p.open("w"), default_flow_style=False)
@@ -40,7 +41,7 @@ def _run_tip_mass(n_modes: int):
     wing_runtime.clear()
     sec = run_section_properties(cfg, {}, _SEC)
     wing_runtime.activate_from_config(cfg, sec.strips)
-    assert wing_runtime.is_thesis_legacy() is False
+    assert wing_runtime.point_masses_or_default()
     res = solve_beam_fe(n_elements=96, n_modes=n_modes, mass_formulation="consistent")
     slots = select_paired_mode_slots(res.modes)
     # Keep runtime active for assertions; caller clears.
@@ -91,6 +92,14 @@ def test_tip_mass_ke_labels_and_pairing_slots(n_modes: int) -> None:
         second_b = slots[3]
         assert second_b.slot == "2nd bending"
         assert second_b.status == "not_identifiable"
+
+        at_21 = next(m for m in relabeled if abs(m.frequency_hz - 21.3) < 0.5)
+        assert at_21.mode_label == "coupled_1"
+        assert not is_ke_torsion_dominant(at_21)
+
+        at_94 = next(m for m in relabeled if abs(m.frequency_hz - 94.55) < 0.5)
+        assert at_94.mode_label == "1st torsion"
+        assert is_ke_torsion_dominant(at_94)
 
         at_257 = next(m for m in relabeled if abs(m.frequency_hz - 257.28) < 0.5)
         assert at_257.mode_label.startswith("coupled_")

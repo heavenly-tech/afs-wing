@@ -417,6 +417,13 @@ def _filter_physical_eigenvalues(
     scale = _eigenvalue_scale(evals, K, M)
     noise_floor = -1e-10 * scale
     indefinite_floor = -1e-6 * scale
+    large_negative = evals[evals < indefinite_floor]
+    keep = evals >= noise_floor
+    if large_negative.size and not np.any(keep):
+        raise ValueError(
+            f"Beam FE generalized eigenvalues {large_negative} below indefinite floor "
+            f"{indefinite_floor:.6g} (scale {scale:.6g}); check boundary springs or section data"
+        )
     near_zero = evals[(evals >= indefinite_floor) & (evals < 0.0)]
     for lam in near_zero:
         warnings.warn(

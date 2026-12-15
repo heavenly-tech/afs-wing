@@ -112,7 +112,7 @@ def main() -> None:
         rel, leaf, c, r = worst
         print(f"  worst_abs artifact={rel} path={leaf}")
         print(f"    committed={c!r} regen={r!r} abs_diff={abs(c - r):.9f}")
-    mystran_atol = float(os.environ.get("AFS_WING_VERIFY_MYSTRAN_HZ_ATOL", "1e-4"))
+    mystran_atol = float(os.environ.get("AFS_WING_VERIFY_MYSTRAN_HZ_ATOL", "3e-4"))
     print(f"  verify_MYSTRAN_HZ_ATOL={mystran_atol}")
     if max_abs > mystran_atol:
         print(

@@ -20,24 +20,21 @@ Constants at the top of `scripts/verify-generated-artifacts.py`:
 | Class | `rtol` | `atol` | Applies to |
 | --- | ---: | ---: | --- |
 | **Computed physical** | `1e-5` | `1e-9` | Hz, masses, stiffness, solver scalars (not derived metrics). |
-| **MYSTRAN physical** | `1e-6` | `2e-4` Hz default (`AFS_WING_VERIFY_MYSTRAN_HZ_ATOL`; Kepler target `1e-4`) | Every regenerated-vs-**git HEAD** `mystran_hz` leaf **and** `figure_data/method_comparison.json` → `series[name∋MYSTRAN].values_hz[]` (same classes as verify). Woodpecker runs `scripts/measure-mystran-verify-drift.py` after `make all` and prints `max_abs_hz` on the **current machine**. |
+| **MYSTRAN physical** | `1e-6` | `3e-4` Hz default (`AFS_WING_VERIFY_MYSTRAN_HZ_ATOL`) | Every regenerated-vs-**git HEAD** `mystran_hz` leaf **and** `figure_data/method_comparison.json` → `series[name∋MYSTRAN].values_hz[]` (same classes as verify). Woodpecker runs `scripts/measure-mystran-verify-drift.py` after `make all` and prints `max_abs_hz` on the **current machine**. |
 
 ### MYSTRAN cross-architecture spread (committed vs regen)
 
 Pytest and beam/RR code are portable; **MYSTRAN SOL 103** Hz leaves can differ slightly by CPU architecture because the committed baseline was regenerated on **linux/x86_64** while Woodpecker CI runs on **linux/arm64** (macmini).
 
+Measurement **git HEAD** when spread was recorded: `1ac1dd92687cbacf7cb191cf2ebecd5714fb329dcb84c6f0a99ab9eb2703afd0` (Woodpecker pipelines [#116](https://ci.heavenly.cl/repos/12/pipeline/116/1) / [#117](https://ci.heavenly.cl/repos/12/pipeline/117/1)).
+
 | CI pipeline | Machine | Worst leaf | Committed (HEAD) | Regenerated (CI) | `abs_diff` (Hz) |
 | --- | --- | --- | --- | --- | --- |
-| [#116](https://ci.heavenly.cl/repos/12/pipeline/116/1) / [#117](https://ci.heavenly.cl/repos/12/pipeline/117/1) | linux/arm64 | `figure_data/method_comparison.json` `series[2].values_hz[2]` (paired 2nd torsion) | `62.77366` | `62.77348344132008` | **`1.765587×10⁻⁴`** |
+| #116 / #117 | linux/arm64 | `figure_data/method_comparison.json` `series[2].values_hz[2]` (paired 2nd torsion) | x86_64 commit `62.77366` | arm64 regen `62.77348344132008` | **`1.765587×10⁻⁴`** |
 
-Same-architecture regen on x86_64 after `make results` matches HEAD at **`max_abs_hz=0`** for all twelve `summary.json` `mystran_hz` leaves; the drift script previously reported `0` because it did not include `figure_data` (fixed in `scripts/measure-mystran-verify-drift.py`).
+**Same-architecture drift:** after `make all` on **x86_64**, `scripts/measure-mystran-verify-drift.py` reports **`max_abs_hz=0`** across all **16** MYSTRAN Hz leaves (`12` in `summary.json`, `4` in `figure_data/method_comparison.json`; see `scripts/mystran_verify_leaves.py`). One committed baseline; no per-arch pinning.
 
-Default verify **`MYSTRAN_HZ_ATOL=2×10⁻⁴` Hz** is set just above the measured **arm64↔x86** spread so a single committed baseline can pass CI on both (RTOL remains `1e-6`). For a strict **`1e-4` Hz** atol (Kepler), committed artifacts must be regenerated on the **same** architecture as CI, or MYSTRAN outputs must be pinned per architecture. Store MYSTRAN Hz in JSON with **full parser precision** (≥6 significant figures; do not round to 5 decimals in `summary.json` / `figure_data`).
-
-Verify checks MYSTRAN **reproducibility**, not the larger MYSTRAN-vs–beam-FE cross-method gap (~0.27 Hz on paired `2nd bending`).
-| **Derived metrics** (`*_pct`, `rel_error`, `diff_*`, `*_vs_*`) | `1e-5` | see §Derived metrics | Percent / error / difference leaves on computed inputs; same rule when the JSON path names `mystran`. |
-| **Normalized shapes** | `1e-5` | `1e-5` | Any `*_normalized` mode-shape ordinate in `figure_data` (e.g. `w_normalized`, `theta_normalized`, `twist_c_half_normalized`). |
-| **Thesis literals** | `0` | `0` | `thesis_analytical_hz`, `thesis_reference`, `modal_table5`, etc. (exact). |
+Default verify **`MYSTRAN_HZ_ATOL=3×10⁻⁴` Hz** (Kepler decision): measured cross-arch spread `1.77×10⁻⁴` leaves only ~13% margin under `2×10⁻⁴`; `3×10⁻⁴` still catches a **0.001 Hz** MYSTRAN shift. **`MYSTRAN_RTOL` remains `1e-6`.** Store MYSTRAN Hz in JSON with **full parser precision** (≥6 significant figures; do not round to 5 decimals in `summary.json` / `figure_data`).
 
 ### Verify pass rule (physical Hz)
 
@@ -81,6 +78,10 @@ atol_pp = 100 × 2 × rtol_base × METRIC_SAFETY
 
 `rtol` on metrics is still `rtol_base`; the absolute floor absorbs near-zero relative-error values and cross-architecture drift on differenced quantities.
 
+| **Derived metrics** (`*_pct`, `rel_error`, `diff_*`, `*_vs_*`) | `1e-5` | see §Derived metrics | Percent / error / difference leaves on computed inputs; same rule when the JSON path names `mystran`. |
+| **Normalized shapes** | `1e-5` | `1e-5` | Any `*_normalized` mode-shape ordinate in `figure_data` (e.g. `w_normalized`, `theta_normalized`, `twist_c_half_normalized`). |
+| **Thesis literals** | `0` | `0` | `thesis_analytical_hz`, `thesis_reference`, `modal_table5`, etc. (exact). |
+
 ### Artifacts
 
 | Artifact | Policy |
@@ -106,6 +107,23 @@ python3 scripts/verify-generated-artifacts.py --self-check
 
 1. **Noise** — git HEAD vs fresh regeneration with **relative noise up to `5e-6`** on toleranced floats (metrics use full `5e-6`; physical leaves use `min(5e-6, rtol_base)` so HEAD-vs-regen stays within physical `rtol`). Must **PASS** (no field tighter than needed).
 2. **Real perturbation** — committed `comparison.csv` with `rr_baseline_hz` shifted by **+0.5 Hz** vs clean regen must **FAIL**.
+
+## Root spring stiffness sweep (beam FE)
+
+Boundary: `kw = ks = k`, `kt = 1` N·m/rad on the thesis preset, `n_elements = 96`, consistent mass. Springs above **`STIFF_SPRING_CLAMP_RATIO = 1e8`** times the local cantilever scale (`12 EI/le³`, `4 EI/le`, `GJ/le` at the root element) are treated as clamped with a logged warning (`01-structure/src/structure/beam_fe.py`). Independent check: **50-digit mpmath Rayleigh quotient** on the plain `scipy.linalg.eigh` mode shape (`structure/spring_mpmath_reference.py`) — agrees with `solve_beam_fe` within **0.02 Hz** once bending DOFs are clamped (≈**1.368 Hz** torsion-dominated plateau).
+
+| `k / k_w,ref` | 1st mode `beam_fe` (Hz) | mpmath ref (Hz) |
+| --- | ---: | ---: |
+| `1e2` | 1.9160 | 29.1462 |
+| `1e3` | 35.7141 | 44.6264 |
+| `1e4` | 1.3669 | 1.3678 |
+| `1e5` | 1.3697 | 1.3678 |
+| `1e6` | 1.4801 | 1.3684 |
+| `1e7` | 28.9243 | 28.9203 |
+| `1e7.9` (`1.9e7`) | 28.9242 | 28.9202 |
+| `1e8` – `1e12` | 1.3679 | 1.3678 |
+
+Ill-conditioned intermediate ratios can excite spurious GEP modes in the plain-eigh reference; the production solver uses diagonal equilibration and SVD fallback (`_generalized_eigh`).
 
 ## Local workflow
 

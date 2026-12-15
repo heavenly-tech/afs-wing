@@ -168,7 +168,7 @@ def _run_uniform_analytical_validation(n_elements: int) -> dict:
 
 def _run_mesh_convergence() -> dict:
     """Run beam_fe (consistent) mesh refinement study across CONVERGENCE_MESHES."""
-    if not wing_runtime.is_thesis_legacy():
+    if not wing_runtime.full_mesh_convergence_study():
         n_chosen = wing_runtime.chosen_beam_n_elements()
         n_modes_conv = wing_runtime.chosen_n_modes()
         res = solve_beam_fe(n_elements=n_chosen, mass_formulation="consistent", n_modes=n_modes_conv)
@@ -312,10 +312,10 @@ def _build_comparison_rows(
     mystran_res: MystranResult,
 ) -> list[dict]:
     """Pair dominant bending/torsion modes across methods (shape-based labels)."""
-    legacy = wing_runtime.is_thesis_legacy()
+    table5_ref = wing_runtime.include_thesis_table5_reference()
     thesis_ana_by_rr_idx = (
         {row["rr_index"]: row for row in THESIS_MODAL_TABLE5["analytical_rr_ascending"]}
-        if legacy
+        if table5_ref
         else {}
     )
     rows: list[dict] = []
@@ -918,36 +918,53 @@ def _analysis_params() -> tuple[int, int, bool]:
     return n_el, n_modes, run_mys
 
 
+def _ensure_default_thesis_runtime(repo_root: Path) -> None:
+    """`make results` / run.py: load wings/thesis.yaml when no preset is already active."""
+    if wing_runtime.get() is not None:
+        return
+    from afs_wing.loaders import load_wing_config
+    from afs_wing.pipeline.stages.section_properties import run_section_properties
+
+    thesis = repo_root / "wings" / "thesis.yaml"
+    cfg = load_wing_config(thesis)
+    sec_dir = repo_root / ".cache" / "section_props_thesis"
+    sec_dir.mkdir(parents=True, exist_ok=True)
+    sec = run_section_properties(cfg, {}, sec_dir)
+    wing_runtime.activate_from_config(cfg, sec.strips)
+
+
 def run_all() -> dict:
     """Execute all Stage 01 computations, write JSON/CSV/MD results and PNG figures."""
     paths = _paths()
+    _ensure_default_thesis_runtime(paths.repo_root)
     results_dir = paths.results_dir
     figures_dir = paths.figures_dir
     out_dir = paths.out_dir
     results_dir.mkdir(parents=True, exist_ok=True)
     figures_dir.mkdir(parents=True, exist_ok=True)
     n_chosen, n_modes, run_mystran = _analysis_params()
-    legacy = wing_runtime.is_thesis_legacy()
+    table5_ref = wing_runtime.include_thesis_table5_reference()
+    fe_model_summary = wing_runtime.include_thesis_fe_model_summary()
+    rr_printed_diag = wing_runtime.emit_rr_printed_matrix_diagnostics()
 
     rr_rebuilt = solve_rayleigh_ritz_rebuilt()
     extra_point_masses = wing_runtime.point_masses_or_default()
     if rr_rebuilt is None:
         rr_comparison_skipped_reason = (
-            "Rayleigh–Ritz uses clamped-root shape functions only; not supported with root_springs."
+            "Rayleigh–Ritz comparison skipped: clamped-root shape functions only (root_springs not supported)."
         )
         rr_for_comparison = None
     elif extra_point_masses:
         rr_comparison_skipped_reason = (
-            "Comparison table skips RR when wing config lists point_masses: masses are lumped "
-            "into the 4-DOF Rayleigh–Ritz M matrix, but MAC pairing against the full FE spectrum "
-            "is unreliable (use beam FE / MYSTRAN for ad-hoc point masses)."
+            "Rayleigh–Ritz comparison skipped: point_masses are lumped into the 4-DOF RR mass matrix; "
+            "MAC pairing against the full FE spectrum is unreliable (use beam FE / MYSTRAN)."
         )
         rr_for_comparison = None
     else:
         rr_comparison_skipped_reason = None
         rr_for_comparison = rr_rebuilt
-    rr_printed = solve_rayleigh_ritz_printed() if legacy and rr_rebuilt is not None else None
-    if legacy and rr_printed is not None and rr_rebuilt is not None:
+    rr_printed = solve_rayleigh_ritz_printed() if rr_printed_diag and rr_rebuilt is not None else None
+    if rr_printed_diag and rr_printed is not None and rr_rebuilt is not None:
         k_cmp = compare_matrices(rr_rebuilt.K, rr_printed.K, scale=1.0e4, decimals=4)
         m_cmp = compare_matrices(rr_rebuilt.M, rr_printed.M, scale=1.0, decimals=4)
         m11_breakdown = compute_m11_breakdown()
@@ -1049,7 +1066,7 @@ def run_all() -> dict:
                 "m33_breakdown": m33_breakdown,
                 "implied_rho_a_scaling_diagnostic": rho_a_scaling_diag,
             }
-            if legacy and rr_printed is not None
+            if rr_printed_diag and rr_printed is not None
             else (
                 {"M_rebuilt_spd": bool(np.all(np.linalg.eigvalsh(rr_rebuilt.M) > 0.0))}
                 if rr_rebuilt is not None
@@ -1087,7 +1104,7 @@ def run_all() -> dict:
                 for s in wing_runtime.sections_or_default()
             ],
             "actuator": wing_runtime.actuator_or_default(),
-            **({"thesis_fe_model": THESIS_FE_MODEL_SUMMARY} if legacy else {}),
+            **({"thesis_fe_model": THESIS_FE_MODEL_SUMMARY} if fe_model_summary else {}),
         },
         "rayleigh_ritz": {
             **(
@@ -1139,7 +1156,7 @@ def run_all() -> dict:
                     },
                     "K_printed_raw_page_ref": PRINTED_MATRICES["page_ref"],
                 }
-                if legacy and rr_printed is not None
+                if rr_printed_diag and rr_printed is not None
                 else {}
             ),
         },
@@ -1173,7 +1190,7 @@ def run_all() -> dict:
                     "In MYSTRAN SOL 103, DOFs 1, 2, and 6 (in-plane chordwise translation, axial translation, and in-plane rotation) are constrained on all grids so the 3-D CBAR model matches the 1-D bending-torsion formulation with lumped CONM2 mass.",
                 ],
             }
-            if legacy
+            if table5_ref
             else {"assumptions": []}
         ),
     }
@@ -1183,20 +1200,20 @@ def run_all() -> dict:
     results_dir.joinpath("validation.json").write_text(dumps_artifact(validation), encoding="utf-8")
     _write_comparison_csv(comparison_rows, results_dir / "comparison.csv")
     _write_comparison_md(comparison_rows, results_dir / "comparison.md")
-    if legacy:
+    if table5_ref:
         results_dir.joinpath("thesis_nastran_reference.json").write_text(
             json.dumps(_thesis_nastran_reference_payload(), indent=2) + "\n",
             encoding="utf-8",
         )
 
     _plot_mode_shapes_fe(fe_consistent, figures_dir / "mode_shapes_fe.png")
-    if legacy and rr_printed is not None and rr_rebuilt is not None:
+    if rr_printed_diag and rr_printed is not None and rr_rebuilt is not None:
         _plot_mode_shapes_rr(rr_rebuilt, fe_consistent, figures_dir / "mode_shapes_rr.png")
     _plot_mesh_convergence(convergence, figures_dir / "mesh_convergence.png")
     _plot_method_comparison(comparison_rows, figures_dir / "method_comparison.png")
 
     if (
-        legacy
+        fe_model_summary
         and not os.environ.get("AFS_WING_VERIFY_ROOT")
         and not os.environ.get("AFS_WING_BUILD_STAGE_ROOT")
     ):

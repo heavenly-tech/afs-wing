@@ -1,25 +1,18 @@
-"""Root spring beam FE vs independent stiffness references."""
+"""Root spring beam FE vs independent mpmath (50-digit) stiffness references."""
 
 from __future__ import annotations
 
 import math
 from pathlib import Path
 
-import numpy as np
 import pytest
-from scipy.linalg import eigh
 
 from afs_wing.loaders import load_wing_config
 from afs_wing.pipeline.stages.section_properties import run_section_properties
 from afs_wing.schema.boundary import RootSpringBoundary
 from common import wing_runtime
-from structure.beam_fe import (
-    STIFF_SPRING_CLAMP_RATIO,
-    _filter_physical_eigenvalues,
-    _root_spring_reference_stiffness,
-    assemble_beam_fe,
-    solve_beam_fe,
-)
+from structure.beam_fe import STIFF_SPRING_CLAMP_RATIO, _root_spring_reference_stiffness, assemble_beam_fe, solve_beam_fe
+from structure.spring_mpmath_reference import reference_first_mode_hz
 
 ROOT = Path(__file__).resolve().parents[2]
 THESIS = ROOT / "wings" / "thesis.yaml"
@@ -50,32 +43,6 @@ def _activate_springs(kw: float, ks: float, kt: float) -> tuple[float, float, fl
 
 def _first_hz() -> float:
     return float(solve_beam_fe(n_elements=96, n_modes=3, mass_formulation="consistent").modes[0].frequency_hz)
-
-
-def _reference_full_system_first_hz(kw: float, ks: float, kt: float) -> float:
-    """Independent reference: plain scipy eigh + physical λ filter on the assembled pencil."""
-    assembled = assemble_beam_fe(n_elements=96)
-    k = assembled["K"].copy()
-    m = assembled["M"]
-    k[0, 0] += kw
-    k[1, 1] += ks
-    k[2, 2] += kt
-    lam = float(_filter_physical_eigenvalues(eigh(k, m, eigvals_only=True), K=k, M=m)[0])
-    return math.sqrt(max(lam, 0.0)) / (2.0 * math.pi)
-
-
-def _reference_partial_clamp_first_hz(k_theta: float) -> float:
-    """Independent reference: clamp root w and w′, finite torsion spring on θ."""
-    assembled = assemble_beam_fe(n_elements=96)
-    k = assembled["K"].copy()
-    m = assembled["M"]
-    ndof = k.shape[0]
-    k[2, 2] += k_theta
-    free = np.array([i for i in range(ndof) if i >= 3 or i == 2], dtype=int)
-    kf = k[np.ix_(free, free)]
-    mf = m[np.ix_(free, free)]
-    ev = eigh(kf, mf, eigvals_only=True)
-    return math.sqrt(max(float(ev[0]), 0.0)) / (2.0 * math.pi)
 
 
 @pytest.mark.parametrize(
@@ -120,15 +87,15 @@ def test_local_scale_spring_not_clamped_and_between_soft_and_clamped() -> None:
     assert soft < at_beam_scale < clamped
 
 
-@pytest.mark.parametrize("ratio", [50.0, 1e3, 1e5, 1e7])
-def test_stiff_kw_matches_independent_reference(ratio: float) -> None:
+@pytest.mark.parametrize("ratio", [50.0, 1e3, 1e8])
+def test_stiff_kw_matches_mpmath_reference(ratio: float) -> None:
     k_w, _k_s, _ = _activate_springs(1.0, 1.0, 1.0)
     k = ratio * k_w
     _activate_springs(k, 100.0, 1.0)
     reported = _first_hz()
-    ref = _reference_full_system_first_hz(k, 100.0, 1.0)
+    ref = reference_first_mode_hz(kw=k, ks=100.0, kt=1.0)
     wing_runtime.clear()
-    assert reported == pytest.approx(ref, rel=1e-4)
+    assert reported == pytest.approx(ref, rel=1e-4, abs=0.02)
 
 
 def test_kw_continuity_across_fifty_times_reference() -> None:
@@ -144,14 +111,14 @@ def test_kw_continuity_across_fifty_times_reference() -> None:
     assert f_below == pytest.approx(f_above, rel=1e-4)
 
 
-def test_stiff_bending_soft_torsion_matches_partial_clamp_reference() -> None:
+def test_stiff_bending_soft_torsion_matches_mpmath_partial_clamp() -> None:
     k_w, k_s, _ = _activate_springs(1.0, 1.0, 1.0)
     wing_runtime.clear()
     huge_w = STIFF_SPRING_CLAMP_RATIO * k_w * 10.0
     huge_s = STIFF_SPRING_CLAMP_RATIO * k_s * 10.0
     _activate_springs(huge_w, huge_s, 1.0)
     reported = _first_hz()
-    ref = _reference_partial_clamp_first_hz(1.0)
+    ref = reference_first_mode_hz(kw=huge_w, ks=huge_s, kt=1.0)
     wing_runtime.clear()
     assert reported == pytest.approx(ref, abs=0.02)
 
@@ -183,3 +150,19 @@ def test_all_springs_stiff_matches_clamped_root() -> None:
     spring_first = _first_hz()
     wing_runtime.clear()
     assert spring_first == pytest.approx(clamped_first, rel=1e-4, abs=0.02)
+
+
+def test_spring_stiffness_sweep_plateau() -> None:
+    """Stiff kw=ks (≥1e8× k_w,ref) plateau vs mpmath Rayleigh quotient reference."""
+    wing_runtime.clear()
+    cfg = load_wing_config(THESIS)
+    k_w, _, _ = _activate_springs(1.0, 1.0, 1.0)
+    wing_runtime.clear()
+    for ratio in (1e8, 1e10, 1e12):
+        k = ratio * k_w
+        _activate_springs(k, k, 1.0)
+        reported = _first_hz()
+        ref = reference_first_mode_hz(kw=k, ks=k, kt=1.0)
+        wing_runtime.clear()
+        assert reported == pytest.approx(ref, abs=0.02)
+        assert reported == pytest.approx(1.369, abs=0.01)

@@ -81,3 +81,8 @@ analysis:
   beam_n_elements: 96
   n_modes: 10
   run_mystran: true
+  include_thesis_table5_reference: true
+  include_thesis_fe_model_summary: true
+  emit_rr_printed_matrix_diagnostics: true
+  full_mesh_convergence_study: true
+  ke_dominant_mode_labeling: false

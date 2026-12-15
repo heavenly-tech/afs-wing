@@ -140,6 +140,36 @@
           "description": "Whether to invoke MYSTRAN SOL 103 when available.",
           "title": "Run Mystran",
           "type": "boolean"
+        },
+        "include_thesis_table5_reference": {
+          "default": false,
+          "description": "Add thesis Table 5 analytical Hz as a labelled reference column in comparison outputs.",
+          "title": "Include Thesis Table5 Reference",
+          "type": "boolean"
+        },
+        "include_thesis_fe_model_summary": {
+          "default": false,
+          "description": "Embed thesis MSC Nastran FE model metadata (structure summary + Typst report section).",
+          "title": "Include Thesis Fe Model Summary",
+          "type": "boolean"
+        },
+        "emit_rr_printed_matrix_diagnostics": {
+          "default": false,
+          "description": "Run Rayleigh\u2013Ritz solve on thesis p.24 printed matrices (diagnostic only).",
+          "title": "Emit Rr Printed Matrix Diagnostics",
+          "type": "boolean"
+        },
+        "full_mesh_convergence_study": {
+          "default": false,
+          "description": "Run beam FE mesh refinement sweep (CONVERGENCE_MESHES); off for minimal test wings.",
+          "title": "Full Mesh Convergence Study",
+          "type": "boolean"
+        },
+        "ke_dominant_mode_labeling": {
+          "default": true,
+          "description": "Label modes by KE\u226570% bending/torsion or coupled_N; when false, use shape-based ordinals.",
+          "title": "Ke Dominant Mode Labeling",
+          "type": "boolean"
         }
       },
       "required": [

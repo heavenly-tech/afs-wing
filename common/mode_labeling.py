@@ -144,7 +144,7 @@ def relabel_modes_by_shape(modes: Sequence[T]) -> tuple[T, ...]:
         return ()
 
     by_freq = sorted(modes, key=lambda m: m.frequency_hz)
-    if wing_runtime.is_thesis_legacy():
+    if not wing_runtime.ke_dominant_mode_labeling():
         label_by_id = _relabel_legacy_shape(modes)
     else:
         label_by_id = _relabel_strict_ke(modes)
@@ -185,7 +185,7 @@ def select_paired_mode_slots(
     present = {m.mode_label: m for m in relabeled}
     out: list[PairedModeSlot] = []
 
-    if wing_runtime.is_thesis_legacy():
+    if not wing_runtime.ke_dominant_mode_labeling():
         for slot in order_slots:
             if slot in present:
                 out.append(PairedModeSlot(slot, "identified", slot, None))
@@ -242,7 +242,7 @@ def select_paired_mode_labels(
         modes, bending_count=bending_count, torsion_count=torsion_count
     )
     missing = [s for s in slots if s.status != "identified"]
-    if missing and wing_runtime.is_thesis_legacy():
+    if missing and not wing_runtime.ke_dominant_mode_labeling():
         raise ValueError(
             "Paired comparison requires shape-based labels "
             f"{[s.slot for s in slots]} but missing: {missing}"

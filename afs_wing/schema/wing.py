@@ -228,6 +228,26 @@ class Analysis(BaseModel):
     )
     n_modes: int = Field(..., ge=1, description="Number of structural modes to compute.")
     run_mystran: bool = Field(..., description="Whether to invoke MYSTRAN SOL 103 when available.")
+    include_thesis_table5_reference: bool = Field(
+        default=False,
+        description="Add thesis Table 5 analytical Hz as a labelled reference column in comparison outputs.",
+    )
+    include_thesis_fe_model_summary: bool = Field(
+        default=False,
+        description="Embed thesis MSC Nastran FE model metadata (structure summary + Typst report section).",
+    )
+    emit_rr_printed_matrix_diagnostics: bool = Field(
+        default=False,
+        description="Run Rayleigh–Ritz solve on thesis p.24 printed matrices (diagnostic only).",
+    )
+    full_mesh_convergence_study: bool = Field(
+        default=False,
+        description="Run beam FE mesh refinement sweep (CONVERGENCE_MESHES); off for minimal test wings.",
+    )
+    ke_dominant_mode_labeling: bool = Field(
+        default=True,
+        description="Label modes by KE≥70% bending/torsion or coupled_N; when false, use shape-based ordinals.",
+    )
 
 
 class WingConfig(BaseModel):

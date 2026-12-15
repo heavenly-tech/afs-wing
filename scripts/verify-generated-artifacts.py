@@ -28,10 +28,9 @@ PYTHON = sys.executable
 COMPUTED_RTOL = 1e-5
 COMPUTED_ATOL = 1e-9
 MYSTRAN_RTOL = float(os.environ.get("AFS_WING_VERIFY_MYSTRAN_RTOL", "1e-6"))
-# Default 2e-4 Hz: aarch64 vs x86_64 MYSTRAN SOL 103 spread reached 1.765587e-04 Hz on
-# figure_data/method_comparison.json (Woodpecker pipeline 116, linux/arm64 regen vs x86 committed).
-# Override with AFS_WING_VERIFY_MYSTRAN_HZ_ATOL=1e-4 only when baseline and CI share the same arch.
-MYSTRAN_HZ_ATOL = float(os.environ.get("AFS_WING_VERIFY_MYSTRAN_HZ_ATOL", "2e-4"))
+# Default 3e-4 Hz: arm64↔x86 MYSTRAN spread is 1.765587e-04 Hz (~13% margin at 2e-4); 3e-4 still
+# catches a 0.001 Hz shift. Measurement HEAD: docs/REPRODUCIBILITY.md (Woodpecker p116/p117).
+MYSTRAN_HZ_ATOL = float(os.environ.get("AFS_WING_VERIFY_MYSTRAN_HZ_ATOL", "3e-4"))
 # Normalized mode-shape ordinates (|w| < 1); separate from % metrics.
 COMPUTED_SHAPE_ATOL = 1e-5
 # atol_pp = 100 * 2 * rtol_base * METRIC_SAFETY (percentage points).
