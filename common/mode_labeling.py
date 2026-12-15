@@ -77,9 +77,9 @@ def _slot_ordinal(slot: str) -> int:
 
 def coupled_character_label(ke_bending_fraction: float) -> str:
     """KE band label for slots without a 70%-dominant mode (from computed partition)."""
-    pct = int(round(100.0 * float(ke_bending_fraction)))
+    pct = round(100.0 * float(ke_bending_fraction), 1)
     dom = "bending" if ke_bending_fraction >= 0.5 else "torsion"
-    return f"coupled, {pct}% {dom}"
+    return f"coupled, {pct:g}% {dom}"
 
 
 def dominant_kind_candidates(

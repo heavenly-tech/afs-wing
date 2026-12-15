@@ -28,6 +28,7 @@ PYTHON = sys.executable
 COMPUTED_RTOL = 1e-5
 COMPUTED_ATOL = 1e-9
 MYSTRAN_RTOL = float(os.environ.get("AFS_WING_VERIFY_MYSTRAN_RTOL", "1e-6"))
+# MYSTRAN atol_pp = 100 * 2 * 1e-6 * 5 = 1e-3 pp (docs/REPRODUCIBILITY.md)
 # Default 3e-4 Hz: arm64↔x86 MYSTRAN spread is 1.765587e-04 Hz (~13% margin at 2e-4); 3e-4 still
 # catches a 0.001 Hz shift. Measurement HEAD: docs/REPRODUCIBILITY.md (Woodpecker p116/p117).
 MYSTRAN_HZ_ATOL = float(os.environ.get("AFS_WING_VERIFY_MYSTRAN_HZ_ATOL", "3e-4"))

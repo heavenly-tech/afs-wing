@@ -137,8 +137,12 @@ def _as_mp(a: np.ndarray) -> mp_matrix:
     return mp_matrix([[mp.mpf(float(x)) for x in row] for row in np.asarray(a, dtype=float)])
 
 
-def _smallest_positive_lambda(K: np.ndarray, M: np.ndarray) -> float:
-    """Smallest positive λ of K v = λ M v via Cholesky reduction of M (50-digit)."""
+def _smallest_positive_lambdas_mpmath_eig(
+    K: np.ndarray,
+    M: np.ndarray,
+    n_modes: int,
+) -> list[float]:
+    """Smallest ``n_modes`` λ via dense ``mp.eig`` on the Cholesky-reduced pencil (50-digit)."""
     mp.dps = 50
     Km = _as_mp(K)
     Mm = _as_mp(M)
@@ -154,9 +158,39 @@ def _smallest_positive_lambda(K: np.ndarray, M: np.ndarray) -> float:
     C = inv_lt * Km * inv_lt.T
     evals = mp.eig(C, left=False, right=False)
     lambdas = sorted(float(mp.re(x)) for x in evals if float(mp.re(x)) > 0.0)
-    if not lambdas:
-        raise ValueError("independent mpmath reference: no positive eigenvalues")
-    return lambdas[0]
+    if len(lambdas) < n_modes:
+        raise ValueError(
+            f"independent mpmath reference: only {len(lambdas)} modes (requested {n_modes})"
+        )
+    return lambdas[:n_modes]
+
+
+def _smallest_positive_lambda(K: np.ndarray, M: np.ndarray) -> float:
+    return _smallest_positive_lambdas_mpmath_eig(K, M, 1)[0]
+
+
+def reference_modes_hz_unclamped(
+    *,
+    n_elements: int,
+    kw: float,
+    ks: float,
+    kt_spring: float,
+    sections: Sequence[RefSection],
+    n_modes: int = 4,
+) -> list[float]:
+    """Smallest ``n_modes`` frequencies (Hz) on the unclamped root-spring pencil."""
+    K, M = _assemble_beam_matrices(n_elements, sections=sections)
+    K[0, 0] += float(kw)
+    K[1, 1] += float(ks)
+    K[2, 2] += float(kt_spring)
+    if n_elements <= 12:
+        lambdas = _smallest_positive_lambdas_mpmath_eig(K, M, n_modes)
+    else:
+        from structure.beam_fe import _generalized_eigh
+
+        evals, _ = _generalized_eigh(K, M, n_modes)
+        lambdas = [float(x) for x in evals]
+    return [math.sqrt(lam) / (2.0 * math.pi) for lam in lambdas]
 
 
 def reference_first_mode_hz_unclamped(

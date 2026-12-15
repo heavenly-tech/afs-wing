@@ -83,7 +83,10 @@ def test_ei_only_nm40_second_bending_near_230_hz() -> None:
     res = _fe(40)
     m2 = next(m for m in res.modes if 215.0 < float(m.frequency_hz) < 245.0)
     wing_runtime.clear()
-    assert m2.mode_label.startswith("coupled_") or "bending" in m2.mode_label
+    assert m2.frequency_hz == pytest.approx(230.0, rel=0.04)
+    slot_2nd_bend = next(s for s in select_paired_mode_slots(res.modes) if s.slot == "2nd bending")
+    assert slot_2nd_bend.coupled_display is not None
+    assert "bending" in slot_2nd_bend.coupled_display.lower()
 
 
 def test_tip_mass_nm40_labels_no_keyerror() -> None:

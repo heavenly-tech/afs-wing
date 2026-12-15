@@ -16,6 +16,7 @@ from structure.independent_spring_reference import (
     RefSection,
     k_w_reference_from_sections,
     reference_first_mode_hz_unclamped,
+    reference_modes_hz_unclamped,
     spring_sweep_ratios,
 )
 
@@ -80,6 +81,34 @@ def test_soft_spring_first_mode_hz(kw: float, ks: float, kt: float, expected_fir
     reported = _first_hz()
     wing_runtime.clear()
     assert reported == pytest.approx(expected_first_hz, rel=0.05, abs=0.05)
+
+
+def _modes_hz(n_elements: int, *, n_modes: int = 4) -> list[float]:
+    return [
+        float(m.frequency_hz)
+        for m in solve_beam_fe(n_elements=n_elements, n_modes=n_modes, mass_formulation="consistent").modes
+    ]
+
+
+@pytest.mark.parametrize("n_elements", [48, 96])
+@pytest.mark.parametrize("ratio", spring_sweep_ratios())
+def test_production_matches_independent_reference_modes(n_elements: int, ratio: float) -> None:
+    assembled = assemble_beam_fe(n_elements=n_elements)
+    k_w = k_w_reference_from_sections(assembled["y_nodes"], _REF_SECTIONS)
+    k = ratio * k_w
+    _activate_springs(k, k, 1.0)
+    ref = reference_modes_hz_unclamped(
+        n_elements=n_elements,
+        kw=k,
+        ks=k,
+        kt_spring=1.0,
+        sections=_REF_SECTIONS,
+        n_modes=4,
+    )
+    reported = _modes_hz(n_elements)
+    wing_runtime.clear()
+    for got, expected in zip(reported, ref, strict=True):
+        assert got == pytest.approx(expected, rel=1e-4)
 
 
 @pytest.mark.parametrize("ratio", spring_sweep_ratios())

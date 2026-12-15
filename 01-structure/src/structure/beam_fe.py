@@ -460,37 +460,106 @@ def _diagonal_equilibrate(
     return Ks, Ms, s
 
 
+def _m_orthogonalize(v: np.ndarray, M: np.ndarray, prior: Sequence[np.ndarray]) -> np.ndarray:
+    out = np.asarray(v, dtype=float).copy()
+    for p in prior:
+        pp = np.asarray(p, dtype=float)
+        denom = float(pp @ M @ pp)
+        if denom > 0.0:
+            out -= pp * (float(out @ M @ pp) / denom)
+    m_norm = float(out @ M @ out)
+    if m_norm > 0.0:
+        out /= math.sqrt(m_norm)
+    return out
+
+
+_GEP_SHIFT_SCAN_HZ: tuple[float, ...] = (
+    0.5,
+    1.0,
+    1.37,
+    2.0,
+    5.0,
+    10.0,
+    15.0,
+    20.0,
+    25.0,
+    30.0,
+    35.0,
+    36.5,
+    40.0,
+    45.0,
+    50.0,
+    56.0,
+    60.0,
+    65.0,
+    70.0,
+    75.0,
+    80.0,
+    90.0,
+    100.0,
+    120.0,
+    135.0,
+    150.0,
+    180.0,
+    200.0,
+)
+
+
+def _lambda_to_hz(lam: float) -> float:
+    return math.sqrt(max(float(lam), 0.0)) / (2.0 * math.pi)
+
+
+def _unique_gep_candidates(
+    candidates: Sequence[tuple[float, np.ndarray]],
+    *,
+    sep_hz: float = 0.02,
+) -> list[tuple[float, np.ndarray]]:
+    """Drop duplicate modes (same frequency band after refinement)."""
+    out: list[tuple[float, np.ndarray]] = []
+    for lam, v in sorted(candidates, key=lambda item: item[0]):
+        f_hz = _lambda_to_hz(lam)
+        if any(abs(_lambda_to_hz(existing[0]) - f_hz) < sep_hz for existing in out):
+            continue
+        out.append((float(lam), np.asarray(v, dtype=float)))
+    return out
+
+
 def _refine_gep_mode_inverse_iteration(
     K: np.ndarray,
     M: np.ndarray,
     v: np.ndarray,
     *,
-    max_iter: int = 40,
+    sigma: float | None = None,
+    max_iter: int = 48,
 ) -> tuple[float, np.ndarray]:
-    """Polish one (λ, v) pair; stabilizes ill-conditioned root-spring pencils."""
+    """Shifted inverse iteration + Rayleigh quotient; stabilizes stiff root-spring pencils."""
     vec = np.asarray(v, dtype=float).copy()
-    lam_rq = 0.0
+    lam_rq = float(vec @ K @ vec) / max(float(vec @ M @ vec), 1e-30)
+    shift = float(sigma) if sigma is not None else lam_rq
     for _ in range(max_iter):
         lam_rq = float(vec @ K @ vec) / max(float(vec @ M @ vec), 1e-30)
         try:
-            w = np.linalg.solve(K, M @ vec)
+            w = np.linalg.solve(K - shift * M, M @ vec)
         except np.linalg.LinAlgError:
-            break
+            w = np.linalg.solve(K, M @ vec)
         m_norm = float(w @ M @ w)
         if m_norm <= 0.0:
             break
         vec = w / math.sqrt(m_norm)
+        lam_new = float(vec @ K @ vec) / max(float(vec @ M @ vec), 1e-30)
+        if abs(lam_new - shift) <= max(1e-12, 1e-10 * abs(lam_new)):
+            lam_rq = lam_new
+            break
+        shift = lam_new
+        lam_rq = lam_new
     return lam_rq, vec
 
 
-def _generalized_eigh(
+def _cholesky_gep_standard_form(
     K: np.ndarray,
     M: np.ndarray,
-    n_modes: int,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Solve K v = λ M v via Cholesky reduction (stable for stiff root springs)."""
-    K = 0.5 * (K + K.T)
-    M = 0.5 * (M + M.T)
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Return (K_std, evals_raw, vecs_w, L_M, noise_floor) for the reduced pencil."""
     L = cholesky(M, lower=True, check_finite=False)
     n = K.shape[0]
     eye = np.eye(n, dtype=float)
@@ -500,40 +569,102 @@ def _generalized_eigh(
     K_std = inv_l @ K @ inv_l.T
     K_std = 0.5 * (K_std + K_std.T)
     evals_raw, vecs_w = eigh(K_std, check_finite=False)
-    evals_phys = _filter_physical_eigenvalues(evals_raw, K=K_std, M=eye)
-    n_avail = min(n_modes, len(evals_phys))
-    evals_phys = evals_phys[:n_avail]
-    vecs = np.zeros((n, n_avail), dtype=float)
-    refined: list[float] = []
-    for k in range(n_avail):
-        lam = float(evals_phys[k])
-        col = int(np.argmin(np.abs(evals_raw - lam)))
+    scale = _eigenvalue_scale(evals_raw, K=K_std, M=eye)
+    noise_floor = -1e-10 * scale
+    return K_std, evals_raw, vecs_w, L, noise_floor
+
+
+def _gep_candidates_from_float_eigh(
+    K: np.ndarray,
+    M: np.ndarray,
+    *,
+    n_pool: int,
+) -> list[tuple[float, np.ndarray]]:
+    K = 0.5 * (K + K.T)
+    M = 0.5 * (M + M.T)
+    _K_std, evals_raw, vecs_w, L, noise_floor = _cholesky_gep_standard_form(K, M)
+    order = sorted(
+        (j for j in range(len(evals_raw)) if float(evals_raw[j]) >= noise_floor),
+        key=lambda j: float(evals_raw[j]),
+    )[:n_pool]
+    candidates: list[tuple[float, np.ndarray]] = []
+    for col in order:
+        lam0 = float(evals_raw[col])
         w = vecs_w[:, col]
         v = solve_triangular(L, w, lower=True, trans="T", check_finite=False)
-        m_norm = float(v @ M @ v)
-        if m_norm > 0.0:
-            v /= math.sqrt(m_norm)
-        v128 = v.astype(np.longdouble)
-        lam_rq = float(v128 @ K.astype(np.longdouble) @ v128) / max(
-            float(v128 @ M.astype(np.longdouble) @ v128),
-            1e-30,
+        lam_rq, v = _refine_gep_mode_inverse_iteration(K, M, v, sigma=lam0)
+        candidates.append((lam_rq, v))
+    return candidates
+
+
+def _gep_candidates_shift_scan(
+    K: np.ndarray,
+    M: np.ndarray,
+    *,
+    shifts_hz: Sequence[float] = _GEP_SHIFT_SCAN_HZ,
+    rng: np.random.Generator | None = None,
+) -> list[tuple[float, np.ndarray]]:
+    K = 0.5 * (K + K.T)
+    M = 0.5 * (M + M.T)
+    gen = rng or np.random.default_rng(0)
+    candidates: list[tuple[float, np.ndarray]] = []
+    for shift_hz in shifts_hz:
+        sigma = (2.0 * math.pi * float(shift_hz)) ** 2
+        for _ in range(2):
+            v = gen.standard_normal(K.shape[0])
+            m_norm = float(v @ M @ v)
+            if m_norm > 0.0:
+                v /= math.sqrt(m_norm)
+            lam_rq, v = _refine_gep_mode_inverse_iteration(K, M, v, sigma=sigma)
+            if _lambda_to_hz(lam_rq) < 0.3:
+                continue
+            candidates.append((lam_rq, v))
+    return candidates
+
+
+def _generalized_eigh(
+    K: np.ndarray,
+    M: np.ndarray,
+    n_modes: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Solve K v = λ M v; stiff root springs via shifted inverse iteration + Ritz deflation."""
+    K = 0.5 * (K + K.T)
+    M = 0.5 * (M + M.T)
+    n_pool = min(K.shape[0], max(n_modes * 4, n_modes + 8))
+    K_std, evals_raw, _vecs_w, _L, _nf = _cholesky_gep_standard_form(K, M)
+    float_guesses = _filter_physical_eigenvalues(evals_raw, K=K_std, M=np.eye(K.shape[0]))
+    candidates = _gep_candidates_from_float_eigh(K, M, n_pool=n_pool)
+    candidates.extend(_gep_candidates_shift_scan(K, M))
+    merged = _unique_gep_candidates(candidates)
+    if len(merged) < n_modes:
+        warnings.warn(
+            f"Beam FE GEP: only {len(merged)} distinct modes found (requested {n_modes}); "
+            "stiff root springs may ill-condition the pencil",
+            UserWarning,
+            stacklevel=3,
         )
-        if k == 0:
-            lam_rq, v = _refine_gep_mode_inverse_iteration(K, M, v)
-        vecs[:, k] = v
+    selected = merged[:n_modes]
+    for k, (lam_rq, _v) in enumerate(selected):
+        if k < len(float_guesses):
+            lam0 = float(float_guesses[k])
+            if abs(lam_rq - lam0) > max(1e-10, 1e-4 * abs(lam_rq)):
+                warnings.warn(
+                    f"Beam FE GEP mode {k + 1}: float eigh λ={lam0:.6g} vs refined "
+                    f"λ={lam_rq:.6g} (rel {abs(lam_rq - lam0) / max(abs(lam_rq), 1e-30):.3e}); "
+                    "float spectrum mis-ordered — using shift-and-invert refinement",
+                    UserWarning,
+                    stacklevel=3,
+                )
+    refined_vecs: list[np.ndarray] = []
+    refined: list[float] = []
+    for lam_rq, v in selected:
+        v = _m_orthogonalize(v, M, refined_vecs)
+        lam_rq, v = _refine_gep_mode_inverse_iteration(K, M, v, sigma=lam_rq)
+        refined_vecs.append(v)
         refined.append(lam_rq)
     order = np.argsort(refined)
     evals_out = np.asarray([refined[i] for i in order], dtype=float)
-    vecs_out = vecs[:, order]
-    if vecs_out.shape[1]:
-        lam0, v0 = _refine_gep_mode_inverse_iteration(K, M, vecs_out[:, 0])
-        vecs_out[:, 0] = v0
-        refined_sorted = list(evals_out)
-        refined_sorted[0] = lam0
-        evals_out = np.asarray(refined_sorted, dtype=float)
-        order0 = np.argsort(evals_out)
-        evals_out = evals_out[order0]
-        vecs_out = vecs_out[:, order0]
+    vecs_out = np.column_stack([refined_vecs[i] for i in order])
     return evals_out, vecs_out
 
 

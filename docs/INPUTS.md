@@ -68,7 +68,7 @@ Woodpecker CI exports `AFS_WING_VERIFY_MYSTRAN_RTOL=1e-6` and `AFS_WING_VERIFY_M
 
 ### Modal pairing, RR skip, and root springs
 
-- **Shape labels:** Paired rows (`1st torsion` … `2nd bending`) come from nodal-line pools; coupled modes with tied `w`/`θ` nodal counts use the kinetic bending fraction (`common/mode_labeling.py`). Missing ordinals raise instead of skipping table rows.
+- **Shape labels (KE strict):** Modes are relabelled in ascending frequency using kinetic-energy (KE) shares only: ≥70% KE bending → `Nth bending`, ≥70% KE torsion → `Nth torsion`, otherwise `coupled_N`. Comparison slots (`1st torsion` … `2nd bending`) map to those labels when identifiable; strong coupling yields `coupled, X% bending` display text with no silent row drop (`common/mode_labeling.py`). Thesis numbers never override computed labels.
 - **RR comparison skip:** `summary.json` → `rayleigh_ritz.comparison_skipped_reason` when the comparison table omits RR (`root_springs`, or `point_masses`); the Typst report prints the same string (wording matches `modal_pipeline.py`). `rebuilt` is `null` only when RR cannot run (springs).
 - **MAC fallback:** Label-first RR pairing; if the label is absent, MAC pairing requires `MAC_PAIR_MIN = 0.8` (`common/mode_labeling.py`, exported for docs/tests). Printed-matrix RR modes on the thesis preset can show **63–68% KE bending** (coupled character) while still pairing by label when `emit_rr_printed_matrix_diagnostics` is enabled.
 - **Stiff root springs:** `STIFF_SPRING_CLAMP_RATIO = 1e8` times local beam scales (`12 EI/le³`, `4 EI/le`, `GJ/le`) treats a DOF as clamped. Stiff-but-physical ratios use a diagonal-equilibrated generalized eigen solve on the full root-spring pencil (`structure/beam_fe.py`).

@@ -47,6 +47,7 @@ from analytical.analytical import uniform_cantilever_bending_hz, uniform_cantile
 from structure.beam_fe import BeamFEResult, solve_beam_fe, solve_uniform_beam_fe
 from structure.mystran_model import MystranResult, run_mystran_modal
 from analytical.rayleigh_ritz import (
+    RayleighRitzMode,
     RayleighRitzResult,
     compare_matrices,
     compute_implied_rho_a_scaling_diagnostic,
@@ -321,6 +322,27 @@ def _resolve_rr_mode(
     return m_rr, mac
 
 
+_COMPARISON_SLOT_RR_INDEX: dict[str, int] = {
+    "1st torsion": 1,
+    "1st bending": 2,
+    "2nd torsion": 3,
+    "2nd bending": 4,
+}
+
+
+def _rr_printed_mode_for_comparison_slot(
+    rr_printed: RayleighRitzResult | None,
+    comparison_slot: str,
+) -> RayleighRitzMode | None:
+    """RR printed modes are keyed by ascending frequency index (1..4), not FE shape labels."""
+    if rr_printed is None:
+        return None
+    idx = _COMPARISON_SLOT_RR_INDEX.get(comparison_slot)
+    if idx is None or len(rr_printed.modes) < idx:
+        return None
+    return rr_printed.modes[idx - 1]
+
+
 def _build_comparison_rows(
     rr_rebuilt: RayleighRitzResult | None,
     rr_printed: RayleighRitzResult | None,
@@ -379,13 +401,7 @@ def _build_comparison_rows(
             except (KeyError, ValueError):
                 m_rr_reb = None
                 mac_rr = None
-        if rr_printed is not None and label:
-            try:
-                m_rr_prt = rr_printed.mode_by_label(label)
-            except KeyError:
-                m_rr_prt = None
-        else:
-            m_rr_prt = None
+        m_rr_prt = _rr_printed_mode_for_comparison_slot(rr_printed, slot.slot)
         m_fe_con = fe_consistent.mode_by_label(label)
         m_fe_lmp = fe_lumped.mode_by_label(label)
 
@@ -401,7 +417,8 @@ def _build_comparison_rows(
             mys_hz = None
             mys_mode_idx = None
 
-        t_ana = thesis_ana_by_rr_idx.get(m_rr_prt.mode_index) if m_rr_prt is not None else None
+        rr_slot_idx = _COMPARISON_SLOT_RR_INDEX.get(slot.slot)
+        t_ana = thesis_ana_by_rr_idx.get(rr_slot_idx) if rr_slot_idx is not None else None
 
         row = {
                 "mode_description": _comparison_mode_cell(slot),

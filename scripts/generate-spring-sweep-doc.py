@@ -21,7 +21,7 @@ from structure.beam_fe import assemble_beam_fe  # noqa: E402
 from structure.independent_spring_reference import (  # noqa: E402
     RefSection,
     k_w_reference_from_sections,
-    reference_first_mode_hz_unclamped,
+    reference_modes_hz_unclamped,
     spring_sweep_ratios,
 )
 
@@ -73,6 +73,10 @@ def _ref_sections() -> tuple[RefSection, ...]:
     )
 
 
+def _fmt_modes(hz: list[float]) -> str:
+    return " / ".join(f"{h:.6f}" for h in hz[:4])
+
+
 def main() -> None:
     import numpy as np
 
@@ -80,20 +84,21 @@ def main() -> None:
     y12 = np.linspace(0.0, 1.5, N_REF + 1)
     k_w = k_w_reference_from_sections(y12, ref_sections)
     lines = [
-        "| `k / k_w,ref` | Independent mpmath @ n=12 (Hz) | `beam_fe` @ n=12 (Hz) | `beam_fe` @ n=96 (Hz) |",
-        "| --- | ---: | ---: | ---: |",
+        "| `k / k_w,ref` | Independent ref modes 1–4 @ n=12 (Hz) | "
+        "`beam_fe` modes 1–4 @ n=12 (Hz) | `beam_fe` modes 1–4 @ n=96 (Hz) |",
+        "| --- | --- | --- | --- |",
     ]
     for ratio in spring_sweep_ratios():
         k = ratio * k_w
-        ref_hz = reference_first_mode_hz_unclamped(
-            n_elements=N_REF, kw=k, ks=k, kt_spring=1.0, sections=ref_sections
+        ref_hz = reference_modes_hz_unclamped(
+            n_elements=N_REF, kw=k, ks=k, kt_spring=1.0, sections=ref_sections, n_modes=4
         )
         _activate(k, k, 1.0)
-        prod12 = float(solve_beam_fe(n_elements=N_REF, n_modes=3).modes[0].frequency_hz)
-        prod96 = float(solve_beam_fe(n_elements=N_PROD, n_modes=3).modes[0].frequency_hz)
+        prod12 = [float(m.frequency_hz) for m in solve_beam_fe(n_elements=N_REF, n_modes=4).modes]
+        prod96 = [float(m.frequency_hz) for m in solve_beam_fe(n_elements=N_PROD, n_modes=4).modes]
         wing_runtime.clear()
         lines.append(
-            f"| {_ratio_label(ratio)} | {ref_hz:.6f} | {prod12:.6f} | {prod96:.6f} |"
+            f"| {_ratio_label(ratio)} | {_fmt_modes(ref_hz)} | {_fmt_modes(prod12)} | {_fmt_modes(prod96)} |"
         )
 
     block = "\n".join(lines) + "\n"
