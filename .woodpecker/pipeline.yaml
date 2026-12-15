@@ -1,5 +1,5 @@
 # Light CI: PRs and branch pushes on macmini (linux/arm64). MYSTRAN built in-repo; no secrets.
-# Heavy amd64 work lives in image-build-amd64.yaml (main/tags + omarchibald only).
+# GHCR Kaniko work lives in image-build-*.yaml / image.yaml (tag events only until ghcr_push_token exists).
 when:
   - event: pull_request
   - event: push

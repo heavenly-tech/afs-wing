@@ -1,7 +1,10 @@
-# Native amd64 image on capacity-1 runner. Push to main / tags only — never pull_request.
+# Native amd64 image on capacity-1 runner. Tag events only — never pull_request,
+# push-to-main, or manual. Woodpecker 3.x rejects the whole pipeline at compile
+# time if a matched workflow references a missing from_secret; ghcr_push_token
+# is not configured yet, so these workflows stay tag-only until that secret is
+# added. After adding the repo secret, restore `event: push` / `branch: [main]`
+# (and optional manual) here and in image-build-arm64.yaml / image.yaml.
 when:
-  - event: push
-    branch: [main]
   - event: tag
 
 labels:

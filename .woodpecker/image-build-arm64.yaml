@@ -1,7 +1,8 @@
-# Native arm64 image → ghcr.io/heavenly-tech/afs-wing (Kaniko, unprivileged). Never on PRs.
+# Native arm64 image → ghcr.io/heavenly-tech/afs-wing (Kaniko, unprivileged).
+# Tag events only — never pull_request, push-to-main, or manual. See
+# image-build-amd64.yaml for why (Woodpecker 3.x missing-secret compile reject)
+# and how to re-enable main pushes after ghcr_push_token exists.
 when:
-  - event: push
-    branch: [main]
   - event: tag
 
 labels:
