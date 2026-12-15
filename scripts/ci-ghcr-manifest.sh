@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Merge per-arch GHCR images into a multi-arch manifest (crane). Woodpecker main/tags only.
+# Merge per-arch GHCR images into a multi-arch manifest (crane). Woodpecker tag events only
+# (until ghcr_push_token exists; a missing from_secret rejects the whole pipeline at compile).
 set -euo pipefail
 
 TOKEN="${GHCR_PUSH_TOKEN:-}"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build and push one native arch image with Kaniko (unprivileged). Woodpecker only.
+# Build and push one native arch image with Kaniko (unprivileged). Woodpecker tag events only.
 # Usage: ci-kaniko-push.sh <arm64|amd64>
 set -euo pipefail
 
